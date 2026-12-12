@@ -1,0 +1,79 @@
+//go:build darwin
+
+package analyzer
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+func TestAnalyzeTreeAndHardlinkDedup(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sub := filepath.Join(root, "big")
+	if err := os.MkdirAll(sub, 0700); err != nil {
+		t.Fatal(err)
+	}
+	f1 := filepath.Join(sub, "a.bin")
+	data := make([]byte, 4096)
+	if err := os.WriteFile(f1, data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	// Hardlink should be counted only once
+	if err := os.Link(f1, filepath.Join(sub, "a-link.bin")); err != nil {
+		t.Fatal(err)
+	}
+	rep, err := Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rep.TotalBytes != 4096 || rep.TotalFiles != 1 {
+		t.Fatalf("unexpected totals: bytes=%d files=%d", rep.TotalBytes, rep.TotalFiles)
+	}
+	if node := FindNode(rep.Root, sub); node == nil || node.Bytes != 4096 {
+		t.Fatalf("FindNode failed: %+v", node)
+	}
+}
+
+func TestLayoutTreemapAndNodeTrail(t *testing.T) {
+	items := []TreemapInput{
+		{Index: 0, Value: 60},
+		{Index: 1, Value: 25},
+		{Index: 2, Value: 10},
+		{Index: 3, Value: 5},
+	}
+	rects := LayoutTreemap(items, 16, 10)
+	if len(rects) != 4 {
+		t.Fatalf("expected 4 rects, got %d", len(rects))
+	}
+	var areaSum float64
+	for _, r := range rects {
+		if r.W <= 0 || r.H <= 0 || r.X < -0.01 || r.Y < -0.01 || r.X+r.W > 100.1 || r.Y+r.H > 100.1 {
+			t.Fatalf("invalid rect bounds: %+v", r)
+		}
+		areaSum += float64(r.W) * float64(r.H)
+	}
+	if areaSum < 9990 || areaSum > 10010 {
+		t.Fatalf("expected total area ~10000 (100%%x100%%), got %.2f", areaSum)
+	}
+
+	root := &Node{
+		Name: "Macintosh HD", Path: FullDiskRootPath, IsDir: true,
+		Children: []*Node{
+			{Name: "Library", Path: "/Users/test/Library", IsDir: true, Children: []*Node{
+				{Name: "Developer", Path: "/Users/test/Library/Developer", IsDir: true},
+			}},
+		},
+	}
+	if got := FindNode(root, "/Users/test/Library/Developer"); got == nil || got.Name != "Developer" {
+		t.Fatalf("FindNode through FullDiskRootPath failed: %+v", got)
+	}
+	trail := NodeTrail(root, "/Users/test/Library/Developer")
+	if len(trail) != 3 || trail[0].Path != FullDiskRootPath || trail[2].Name != "Developer" {
+		t.Fatalf("unexpected trail: %+v", trail)
+	}
+}

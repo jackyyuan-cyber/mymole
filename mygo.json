@@ -1,0 +1,21 @@
+{
+  "name": "余白",
+  "slug": "clearspace",
+  "identifier": "app.clearspace.cleaner",
+  "version": "0.1.0",
+  "publisher": "Clearspace",
+  "icon": "resources/icon.png",
+  "resources": ["LICENSE", "third_party"],
+  "updates": {
+    "publicKey": "iLYEHuY1K2BSYm/+wxujtEI08iEKnXgD0eiuisEN0oM=",
+    "url": "https://clearspace-1300924605.cos.ap-nanjing.myqcloud.com/releases/stable",
+    "s3": {
+      "bucket": "clearspace-1300924605",
+      "prefix": "releases/stable",
+      "region": "ap-nanjing",
+      "endpoint": "https://cos.ap-nanjing.myqcloud.com",
+      "pathStyle": false
+    }
+  },
+  "macos": {"infoPlist": {"CFBundleDevelopmentRegion": "zh_CN", "LSApplicationCategoryType": "public.app-category.utilities"}}
+}
