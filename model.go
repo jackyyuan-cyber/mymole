@@ -83,6 +83,12 @@ const (
 )
 
 const (
+	toastInfo = iota
+	toastSuccess
+	toastError
+)
+
+const (
 	confirmNone = iota
 	confirmClean
 	confirmUninstall
@@ -312,7 +318,8 @@ type app struct {
 	confirmPerm      bool
 	toastSeq         int
 	toastMsg         string
-	toastIsSuccess   bool
+	toastTone        int
+	quietRescan      bool // next chained rescan keeps the current toast instead of replacing it
 	toastUntil       time.Time
 }
 
@@ -385,7 +392,7 @@ func (a *app) updateSettings(fn func(*settings.Settings)) {
 	fn(&a.prefs)
 	a.prefs = a.prefs.Normalize()
 	if err := settings.Save(a.home, a.prefs); err != nil {
-		a.showToast("保存设置失败："+err.Error(), false, 3000*time.Millisecond)
+		a.showError("保存设置失败："+err.Error(), 3000*time.Millisecond)
 	}
 	if a.prefs.Appearance != prevApp && a.applyAppearance != nil {
 		a.applyAppearance(a.prefs.Appearance)
@@ -429,10 +436,8 @@ func (a *app) goTo(target int) {
 	a.page = target
 	a.filterQuery = ""
 
-	// Lazy-trigger lightweight diagnostics when opening Analyzer, Optimizer, Startup or Status
-	if target == analyzePage && !a.analyzeScanned && a.job == jobIdle {
-		a.scanAnalyze(analyzer.FullDiskRootPath)
-	}
+	// Lazy-trigger lightweight diagnostics when opening Optimizer, Startup or Status.
+	// The Analyzer's full-disk scan is heavy and blocks other jobs, so it only starts on request.
 	if target == optimizePage && !a.optDiagnosed && a.job == jobIdle {
 		a.diagnoseOptimize()
 	}
@@ -449,10 +454,52 @@ func (a *app) goTo(target int) {
 }
 
 func (a *app) showToast(msg string, success bool, d time.Duration) {
+	tone := toastInfo
+	if success {
+		tone = toastSuccess
+	}
+	a.setToast(msg, tone, d)
+}
+
+// showError surfaces a failure with a distinct tone and keeps it on screen long enough to read.
+func (a *app) showError(msg string, d time.Duration) {
+	a.setToast(msg, toastError, max(d, 5*time.Second))
+}
+
+func (a *app) setToast(msg string, tone int, d time.Duration) {
 	a.toastSeq++
 	a.toastMsg = msg
-	a.toastIsSuccess = success
+	a.toastTone = tone
 	a.toastUntil = time.Now().Add(d)
+}
+
+// jobFailureTitle names the operation that failed so a raw error is never shown without context.
+func jobFailureTitle(kind int) string {
+	switch kind {
+	case jobCleanScan:
+		return "深度扫描失败"
+	case jobUninstallScan, jobSlimScan:
+		return "应用扫描失败"
+	case jobPurgeScan:
+		return "构建产物扫描失败"
+	case jobInstallerScan:
+		return "安装包扫描失败"
+	case jobAnalyzeScan:
+		return "磁盘扫描失败"
+	case jobAnalyzeDelete, jobAnalyzeBatchDelete:
+		return "删除失败"
+	case jobExtVolScan:
+		return "外接卷扫描失败"
+	case jobStartupScan:
+		return "启动项扫描失败"
+	case jobStartupToggle:
+		return "切换启动项失败"
+	case jobStartupRemove:
+		return "移除启动项失败"
+	case jobTouchID:
+		return "Touch ID 设置失败"
+	}
+	return "操作失败"
 }
 
 func (a *app) refreshDisk() {
@@ -845,6 +892,63 @@ func (a *app) deleteAnalyzeBatch(permanent bool) {
 	}()
 }
 
+// pruneAnalyzed updates the cached analyzer report in place after a delete, so the
+// user keeps their drill-down position instead of waiting for a full rescan that
+// would also send them back to the root. Only paths that are really gone are pruned.
+func (a *app) pruneAnalyzed(deleted map[string]int64) {
+	root := a.analyzeReport.Root
+	if root == nil || len(deleted) == 0 {
+		return
+	}
+	paths := make([]string, 0, len(deleted))
+	for p := range deleted {
+		if _, err := os.Lstat(p); err == nil {
+			continue // still on disk: the delete failed or was canceled for this item
+		}
+		paths = append(paths, p)
+	}
+	// Parents first, so a child selected together with its parent is not subtracted twice.
+	slices.SortFunc(paths, func(x, y string) int { return len(x) - len(y) })
+	var gone []string
+	for _, p := range paths {
+		covered := slices.ContainsFunc(gone, func(g string) bool {
+			return strings.HasPrefix(p, g+string(filepath.Separator))
+		})
+		if covered {
+			continue
+		}
+		bytes, files := analyzer.PruneNode(root, p, deleted[p])
+		a.analyzeReport.TotalBytes = max(0, a.analyzeReport.TotalBytes-bytes)
+		a.analyzeReport.TotalFiles = max(0, a.analyzeReport.TotalFiles-files)
+		gone = append(gone, p)
+	}
+	if len(gone) == 0 {
+		return
+	}
+	a.analyzeReport.LargeFiles = analyzer.PruneLargeFiles(a.analyzeReport.LargeFiles, gone)
+
+	// Stay where the user was; step up only if the folder being viewed was itself deleted.
+	for cur := a.analyzeCurPath; analyzer.FindNode(root, cur) == nil; {
+		parent := filepath.Dir(cur)
+		if parent == cur || cur == "" {
+			cur = a.analyzeReport.RootPath
+		} else {
+			cur = parent
+		}
+		a.analyzeCurPath = cur
+		if cur == a.analyzeReport.RootPath {
+			break
+		}
+	}
+	a.analyzeHoverName, a.analyzeHoverPath = "", ""
+
+	a.refreshDisk()
+	if a.analyzeReport.FullDisk && a.total > 0 {
+		a.analyzeReport.DiskTotal = a.total
+		a.analyzeReport.DiskFree = a.free
+	}
+}
+
 func (a *app) scanExternalVolume(volPath string) {
 	if volPath == "" || a.job != jobIdle {
 		return
@@ -1226,13 +1330,15 @@ func (a *app) finishJob(r completion) {
 	}
 	a.job = jobIdle
 	a.jobLabel = ""
+	quiet := a.quietRescan
+	a.quietRescan = false
 
 	if r.canceled && r.err != nil {
 		a.showToast("已取消当前操作", false, 2800*time.Millisecond)
 		return
 	}
 	if r.err != nil {
-		a.showToast(r.err.Error(), false, 4000*time.Millisecond)
+		a.showError(jobFailureTitle(r.kind)+"："+r.err.Error(), 5*time.Second)
 		return
 	}
 
@@ -1331,7 +1437,7 @@ func (a *app) finishJob(r completion) {
 		if r.uninstallRes.Removed > 0 {
 			a.showToast(fmt.Sprintf("已卸载 %s，释放 %s", removedName, units.BytesSI(r.uninstallRes.Bytes)), true, 4000*time.Millisecond)
 		} else if len(a.issues) > 0 {
-			a.showToast(a.issues[0], false, 4200*time.Millisecond)
+			a.showError(a.issues[0], 5*time.Second)
 		}
 
 	case jobPurgeScan:
@@ -1417,9 +1523,10 @@ func (a *app) finishJob(r completion) {
 			Permanent: r.analyzeDel.perm,
 		})
 		a.showToast(fmt.Sprintf("已%s %s（%s）", action, filepath.Base(r.analyzeDel.path), units.BytesSI(r.analyzeDel.size)), true, 3200*time.Millisecond)
-		a.scanAnalyze(a.analyzeTarget)
+		a.pruneAnalyzed(map[string]int64{r.analyzeDel.path: r.analyzeDel.size})
 
 	case jobAnalyzeBatchDelete:
+		a.pruneAnalyzed(a.analyzeSelected)
 		clear(a.analyzeSelected)
 		a.issues = r.analyzeDel.issues
 		action := "移入废纸篓"
@@ -1435,7 +1542,6 @@ func (a *app) finishJob(r completion) {
 			Permanent: r.analyzeDel.perm,
 		})
 		a.showToast(fmt.Sprintf("已批量%s %d 项（%s）", action, r.analyzeDel.count, units.BytesSI(r.analyzeDel.size)), r.analyzeDel.count > 0, 3600*time.Millisecond)
-		a.scanAnalyze(a.analyzeTarget)
 
 	case jobExtVolScan:
 		a.scanned = true
@@ -1495,7 +1601,9 @@ func (a *app) finishJob(r completion) {
 			a.issues = r.startupScan.Issues
 		}
 		total, enabled, _, missing := a.startupStats()
-		if missing > 0 {
+		if quiet {
+			// Refresh after a toggle: keep the "已启用/已禁用" toast the user is reading.
+		} else if missing > 0 {
 			a.showToast(fmt.Sprintf("已扫描 %d 个启动项（%d 个已启用，%d 个目标程序缺失）", total, enabled, missing), true, 3600*time.Millisecond)
 		} else {
 			a.showToast(fmt.Sprintf("已扫描 %d 个启动项（%d 个已启用）", total, enabled), true, 2800*time.Millisecond)
@@ -1523,6 +1631,7 @@ func (a *app) finishJob(r completion) {
 			}
 		}
 		a.showToast(fmt.Sprintf("已%s「%s」", strings.TrimSuffix(act, "启动项"), r.startupTarget.Name), true, 2800*time.Millisecond)
+		a.quietRescan = true
 		a.scanStartup()
 
 	case jobStartupRemove:
@@ -1551,7 +1660,9 @@ func (a *app) finishJob(r completion) {
 		for _, c := range r.slimScan.Candidates {
 			total += c.ReclaimBytes
 		}
-		a.showToast(fmt.Sprintf("发现 %d 个可瘦身通用应用（预计释放 %s）", len(r.slimScan.Candidates), units.BytesSI(total)), true, 3400*time.Millisecond)
+		if !quiet {
+			a.showToast(fmt.Sprintf("发现 %d 个可瘦身通用应用（预计释放 %s）", len(r.slimScan.Candidates), units.BytesSI(total)), true, 3400*time.Millisecond)
+		}
 
 	case jobSlimRun:
 		a.issues = r.slimRes.Issues
@@ -1564,9 +1675,10 @@ func (a *app) finishJob(r completion) {
 		})
 		if r.slimRes.Slimmed > 0 {
 			a.showToast(fmt.Sprintf("已瘦身 %d 个应用，释放 %s（原应用已移入废纸篓）", r.slimRes.Slimmed, units.BytesSI(r.slimRes.Bytes)), true, 4200*time.Millisecond)
+			a.quietRescan = true
 			a.scanSlim()
 		} else if len(a.issues) > 0 {
-			a.showToast(a.issues[0], false, 4200*time.Millisecond)
+			a.showError(a.issues[0], 5*time.Second)
 		}
 	}
 	a.refreshDisk()

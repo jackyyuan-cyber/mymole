@@ -606,9 +606,9 @@ func (a *app) triggerCurrentScan() {
 	case settingsPage:
 		a.refreshPermissions()
 		a.showToast("已刷新系统权限状态", true, 2200*time.Millisecond)
-	default:
-		a.scanClean()
 	}
+	// Rules, history and issues have nothing to rescan: ⌘R does nothing there
+	// rather than starting a deep-clean scan on a page the user is not looking at.
 }
 
 func (a *app) floatingSidebar(c *ui.Context, p macPalette) {
@@ -765,11 +765,12 @@ func (a *app) floatingSidebar(c *ui.Context, p macPalette) {
 					}
 					a.sidebarNavItem(c, slimPage, "应用瘦身", "arrow.down.right.and.arrow.up.left", slimMeta, p.labelTert, p)
 				}
-				statusMeta := ""
+				statusMeta, statusCol := "", p.green
 				if a.statusHasSnap {
 					statusMeta = fmt.Sprintf("%d", a.statusSnap.HealthScore)
+					statusCol, _ = healthTone(a.statusSnap.HealthScore, p)
 				}
-				a.sidebarNavItem(c, statusPage, "系统状态", "gauge.with.dots.needle.67percent", statusMeta, p.green, p)
+				a.sidebarNavItem(c, statusPage, "系统状态", "gauge.with.dots.needle.67percent", statusMeta, statusCol, p)
 
 				ui.Box(c).Height(1).Background(p.separator).Margin(8, 8, 8, 8)
 
@@ -830,7 +831,7 @@ func (a *app) floatingSidebar(c *ui.Context, p macPalette) {
 			arr.AnimatePose(ui.Pose{X: dx, Y: dy}, animHover)
 		}).OnClick(func() {
 			if err := openSystemTrash(a.home); err != nil {
-				a.showToast("无法打开系统"+trashName(), false, 3*time.Second)
+				a.showError("无法打开系统"+trashName(), 3*time.Second)
 			}
 		})
 	})
@@ -1147,7 +1148,9 @@ func (a *app) floatingBottomOverlay(c *ui.Context, p macPalette) {
 	showProgress := a.job != jobIdle
 	actionTitle, actionSummary, actionBtn, actionIcon, actionDanger, actionCount := a.bottomIslandAction()
 	showAction := !showProgress && actionCount > 0
-	showToast := !showProgress && !showAction && a.toastMsg != "" && !a.toastUntil.IsZero() && time.Now().Before(a.toastUntil)
+	// The toast stacks above the progress / action island instead of yielding to it,
+	// so results and failures stay visible while a selection or a follow-up job is on screen.
+	showToast := a.toastMsg != "" && !a.toastUntil.IsZero() && time.Now().Before(a.toastUntil)
 
 	if showAction || showProgress {
 		bottomMist := ui.RGBA(138, 178, 242, 0.18)
@@ -1177,7 +1180,11 @@ func (a *app) floatingBottomOverlay(c *ui.Context, p macPalette) {
 			})
 	}
 
-	ui.Box(c).Absolute().Left(0).Right(0).Bottom(18).Center().PassThrough().Children(func() {
+	ui.Column(c).Absolute().Left(0).Right(0).Bottom(18).Gap(10).AlignItems(ui.Center).PassThrough().Children(func() {
+		if showToast {
+			a.toastPill(c, p)
+		}
+
 		if showProgress {
 			island := ui.Row(c.Key("island-progress")).
 				Height(46).Padding(0, 8, 0, 16).Radius(23).Gap(12).AlignItems(ui.Center).
@@ -1262,30 +1269,31 @@ func (a *app) floatingBottomOverlay(c *ui.Context, p macPalette) {
 				}
 				glassPillButtonColor(c, "island-submit", actionBtn, actionIcon, tint, true, false, p, a.openCurrentConfirm)
 			})
-			return
 		}
+	})
+}
 
-		if showToast {
-			toast := ui.Row(c.Key(fmt.Sprint("toast-", a.toastSeq))).
-				Height(38).Padding(0, 16).Radius(19).Gap(8).AlignItems(ui.Center).
-				Material(glass.Glass{}).
-				Shadow(0, 10, 26, -8, p.shadow).
-				Transition(ui.ElementTransition{
-					Enter:     &ui.Motion{Y: 18, Opacity: 0, Scale: 0.94},
-					Exit:      &ui.Motion{Y: 12, Opacity: 0, Scale: 0.95},
-					Animation: &animIsland,
-				})
-			toast.Children(func() {
-				ico := "info.circle.fill"
-				col := p.accent
-				if a.toastIsSuccess {
-					ico = "checkmark.circle.fill"
-					col = p.green
-				}
-				symbol(c, ico, 14, col)
-				label(c, a.toastMsg, 12.5, p.label).FontWeight(520)
-			})
-		}
+func (a *app) toastPill(c *ui.Context, p macPalette) {
+	ico, col := "info.circle.fill", p.accent
+	switch a.toastTone {
+	case toastSuccess:
+		ico, col = "checkmark.circle.fill", p.green
+	case toastError:
+		ico, col = "exclamationmark.triangle.fill", p.red
+	}
+	toast := ui.Row(c.Key(fmt.Sprint("toast-", a.toastSeq))).
+		MinHeight(38).MaxWidth(560).Padding(9, 16).Radius(19).Gap(8).AlignItems(ui.Center).
+		Material(glass.Glass{}).
+		Shadow(0, 10, 26, -8, p.shadow).
+		Transition(ui.ElementTransition{
+			Enter:     &ui.Motion{Y: 18, Opacity: 0, Scale: 0.94},
+			Exit:      &ui.Motion{Y: 12, Opacity: 0, Scale: 0.95},
+			Animation: &animIsland,
+		})
+	toast.Children(func() {
+		symbol(c, ico, 14, col).Shrink(0)
+		// Wraps instead of truncating: failure messages carry paths and system errors.
+		ui.Text(c, a.toastMsg).FontSize(12.5).TextColor(p.label).FontWeight(520).MinWidth(0)
 	})
 }
 
@@ -1651,7 +1659,9 @@ func (a *app) confirmSheet(c *ui.Context, p macPalette) {
 		}
 		backdrop.Background(p.backdrop).
 			AnimatePose(backPose, ui.Animation{Duration: 160 * time.Millisecond, Ease: easeOutQuart, NonMotion: true})
-		if backdrop.OverlayShortcut(0, ui.KeyEnter) {
+		// Return only confirms recoverable actions. A destructive confirmation has to be
+		// clicked on purpose; its default (focused) button is Cancel.
+		if !danger && backdrop.OverlayShortcut(0, ui.KeyEnter) {
 			confirm()
 			return
 		}
@@ -1704,10 +1714,15 @@ func (a *app) confirmSheet(c *ui.Context, p macPalette) {
 			}
 
 			ui.Row(c).FillWidth().Gap(10).Justify(ui.End).Margin(4, 0, 0, 0).Children(func() {
-				glassPillButton(c, "dlg-cancel", "取消", "", false, false, p, func() {
+				cancelBtn := glassPillButton(c, "dlg-cancel", "取消", "", false, false, p, func() {
 					a.confirmKind = confirmNone
 				})
-				glassPillButtonColor(c, "dlg-confirm", btnText, icon, btnTint, true, false, p, confirm).AutoFocus()
+				confirmBtn := glassPillButtonColor(c, "dlg-confirm", btnText, icon, btnTint, true, false, p, confirm)
+				if danger {
+					cancelBtn.AutoFocus()
+				} else {
+					confirmBtn.AutoFocus()
+				}
 			})
 		})
 	})

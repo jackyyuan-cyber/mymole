@@ -3,6 +3,7 @@ package analyzer
 import (
 	"math"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -235,4 +236,77 @@ func NodeTrail(root *Node, target string) []*Node {
 		}
 	}
 	return nil
+}
+
+// PruneNode drops target from the cached tree after it was deleted on disk, so the
+// view can update in place instead of rescanning. The removed size is subtracted from
+// every ancestor and their children are re-sorted by size.
+//
+// When target itself is not cached (a file below the drill-down depth, e.g. one picked
+// from the large-file list), fallbackBytes is subtracted from its deepest cached
+// ancestor chain instead. It returns the bytes and file count taken off the tree.
+func PruneNode(root *Node, target string, fallbackBytes int64) (bytes, files int64) {
+	if root == nil || target == "" || target == root.Path {
+		return 0, 0
+	}
+	trail := NodeTrail(root, target)
+	if len(trail) >= 2 {
+		node := trail[len(trail)-1]
+		parent := trail[len(trail)-2]
+		for i, ch := range parent.Children {
+			if ch == node {
+				parent.Children = append(parent.Children[:i:i], parent.Children[i+1:]...)
+				break
+			}
+		}
+		bytes, files = node.Bytes, node.Files
+		if !node.IsDir && files == 0 {
+			files = 1
+		}
+		shrinkTrail(trail[:len(trail)-1], bytes, files)
+		return bytes, files
+	}
+
+	if fallbackBytes <= 0 {
+		return 0, 0
+	}
+	for dir := filepath.Dir(target); ; dir = filepath.Dir(dir) {
+		if anc := NodeTrail(root, dir); len(anc) >= 1 {
+			shrinkTrail(anc, fallbackBytes, 1)
+			return fallbackBytes, 1
+		}
+		if parent := filepath.Dir(dir); parent == dir {
+			return 0, 0
+		}
+	}
+}
+
+func shrinkTrail(trail []*Node, bytes, files int64) {
+	for _, n := range trail {
+		n.Bytes = max(0, n.Bytes-bytes)
+		n.Files = max(0, n.Files-files)
+	}
+	for _, n := range trail {
+		sort.SliceStable(n.Children, func(i, j int) bool {
+			return n.Children[i].Bytes > n.Children[j].Bytes
+		})
+	}
+}
+
+// PruneLargeFiles removes entries at or below any of the deleted paths.
+func PruneLargeFiles(files []LargeFile, deleted []string) []LargeFile {
+	out := files[:0:0]
+	for _, lf := range files {
+		gone := false
+		for _, d := range deleted {
+			if lf.Path == d || strings.HasPrefix(lf.Path, d+string(filepath.Separator)) {
+				gone = true
+				break
+			}
+		}
+		if !gone {
+			out = append(out, lf)
+		}
+	}
+	return out
 }

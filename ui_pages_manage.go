@@ -119,7 +119,7 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 							val := checked
 							ui.Checkbox(c.Key("wlp-chk-"+pr.ID), &val, "").OnChange(func() {
 								if _, err := whitelist.ToggleEntry(a.home, pr.Entry); err != nil {
-									a.showToast("更新白名单失败："+err.Error(), false, 3200*time.Millisecond)
+									a.showError("更新白名单失败："+err.Error(), 3200*time.Millisecond)
 									return
 								}
 								a.reloadConfig()
@@ -146,7 +146,7 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 						label(c, "添加保护", 12, p.accentText).FontWeight(580)
 					}).OnClick(func() {
 						if err := whitelist.AddEntry(a.home, a.whitelistInput); err != nil {
-							a.showToast(err.Error(), false, 3000*time.Millisecond)
+							a.showError("添加白名单失败："+err.Error(), 3000*time.Millisecond)
 							return
 						}
 						a.whitelistInput = ""
@@ -214,7 +214,7 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 						}
 						next := append(slices.Clone(a.customPurgeRoots), pstr)
 						if err := whitelist.SavePurgeRoots(a.home, next); err != nil {
-							a.showToast(err.Error(), false, 3000*time.Millisecond)
+							a.showError("保存扫描目录失败："+err.Error(), 3000*time.Millisecond)
 							return
 						}
 						a.purgePathInput = ""

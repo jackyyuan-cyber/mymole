@@ -84,7 +84,7 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 					label(c, sysLabel, 11.5, p.label).FontWeight(560)
 				}).OnClick(func() {
 					if err := startup.OpenSystemSettings(); err != nil {
-						a.showToast("无法打开系统登录项设置："+err.Error(), false, 3200*time.Millisecond)
+						a.showError("无法打开系统登录项设置："+err.Error(), 3200*time.Millisecond)
 						return
 					}
 					if isWindows() {
@@ -294,7 +294,7 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 								label(c, "系统设置", 11, p.accent).FontWeight(560)
 							}).OnClick(func() {
 								if err := startup.OpenSystemSettings(); err != nil {
-									a.showToast("无法打开系统设置："+err.Error(), false, 3000*time.Millisecond)
+									a.showError("无法打开系统设置："+err.Error(), 3000*time.Millisecond)
 								}
 							})
 						}

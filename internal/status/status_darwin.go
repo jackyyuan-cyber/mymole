@@ -236,6 +236,11 @@ func ComputeHealthScore(s *Snapshot) int {
 	if s.BatteryPresent && !s.BatteryCharging && s.BatteryPct < 20 {
 		score -= 5
 	}
+	// A runaway process is shown as an alert right below the score, so the score
+	// must not read as a perfect 100 next to it (same weighting as the Windows formula).
+	if n := len(s.HighCPUAlerts); n > 0 {
+		score -= min(10, float64(n)*3)
+	}
 	if score < 0 {
 		return 0
 	}

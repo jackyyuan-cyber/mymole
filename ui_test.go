@@ -15,9 +15,11 @@ import (
 	"clearspace/internal/startup"
 	"clearspace/internal/status"
 	"clearspace/internal/uninstaller"
+	"errors"
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -101,8 +103,17 @@ func TestFullWorkflowAndNavigation(t *testing.T) {
 	if _, err := os.Stat(p); err != nil {
 		t.Fatal("cancel should not delete file")
 	}
+	// Return must never confirm a permanent deletion: the default button is Cancel.
 	click("立即清理")
 	tt.Key(0, ui.KeyEnter)
+	wait()
+	if _, err := os.Stat(p); err != nil {
+		t.Fatal("Return in a destructive confirmation must not delete the file")
+	}
+	if a.confirmKind == confirmNone {
+		click("立即清理")
+	}
+	click("永久清理")
 	wait()
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
 		t.Fatal("expected permanent deletion of confirmed clean item")
@@ -460,4 +471,173 @@ func TestRenderAllModuleSnapshots(t *testing.T) {
 	save("10-clean-collapsed-dark.png")
 	a.sidebarCollapsed = false
 	tt.SetDark(false)
+}
+
+// TestInteractionGuards covers behaviours that protect the user from losing feedback,
+// confirming a deletion by accident, or being locked behind a scan they did not ask for.
+func TestInteractionGuards(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := newApp(home, func(path string) error { return os.RemoveAll(path) })
+	tt := ui.NewTester(a.view, 1100, 740)
+	settle := func() {
+		t.Helper()
+		tt.Frame()
+		tt.Advance(550 * time.Millisecond)
+		tt.Frame()
+	}
+	snap := func(name string) {
+		t.Helper()
+		dir := os.Getenv("CLEARSPACE_SNAPSHOT_DIR")
+		if dir == "" {
+			return
+		}
+		f, err := os.Create(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	// ⌘R has nothing to rescan on the history page, and opening the analyzer must not
+	// start a full-disk scan on its own.
+	a.goTo(historyPage)
+	settle()
+	tt.Key(ui.Cmd, ui.KeyR)
+	if a.job != jobIdle {
+		t.Fatalf("Cmd+R on the history page started job %d", a.job)
+	}
+	tt.Key(ui.Cmd, ui.Key5)
+	if a.page != analyzePage || a.job != jobIdle || a.analyzeScanned {
+		t.Fatalf("opening the analyzer must not scan: page=%d job=%d", a.page, a.job)
+	}
+
+	// A result toast stays visible together with the selection island.
+	a.purgeScanned = true
+	a.purgeItems = []purge.Artifact{
+		{Project: "web", Name: "node_modules", Kind: "Node 依赖", Path: filepath.Join(home, "web/node_modules"), Bytes: 1_840_000_000, Modified: time.Now().Add(-30 * 24 * time.Hour), Selected: true},
+	}
+	a.goTo(purgePage)
+	a.showToast("发现 1 个构建产物（共 1.84 GB）", true, time.Minute)
+	settle()
+	toastRect, okToast := tt.Find("发现 1 个构建产物（共 1.84 GB）")
+	islandRect, okIsland := tt.Find("永久清理")
+	if !okToast || !okIsland {
+		t.Fatalf("toast and action island must both be on screen: toast=%v island=%v", okToast, okIsland)
+	}
+	if toastRect.Y+toastRect.H > islandRect.Y {
+		t.Fatalf("toast must sit above the island: toast=%+v island=%+v", toastRect, islandRect)
+	}
+	snap("20-toast-with-island.png")
+
+	// A destructive confirmation focuses Cancel, so Return cannot delete.
+	a.openCurrentConfirm()
+	settle()
+	if !tt.Focused("取消") {
+		t.Fatal("destructive confirmation must focus 取消 by default")
+	}
+	snap("21-danger-confirm.png")
+	tt.Key(0, ui.KeyEnter)
+	settle()
+	if a.job != jobIdle || len(a.purgeItems) != 1 {
+		t.Fatal("Return in a destructive confirmation must not run the purge")
+	}
+	a.confirmKind = confirmNone
+	settle()
+
+	// Failures get their own tone and name the operation that failed.
+	a.job = jobCleanScan
+	a.finishJob(completion{kind: jobCleanScan, err: errors.New("disk I/O error")})
+	if a.toastTone != toastError || !strings.HasPrefix(a.toastMsg, "深度扫描失败：") {
+		t.Fatalf("failure toast = tone %d %q", a.toastTone, a.toastMsg)
+	}
+	settle()
+	snap("22-error-toast.png")
+
+	// A refresh chained after a toggle keeps the toast the user is reading...
+	a.showToast("已禁用「Ghost」", true, time.Minute)
+	a.quietRescan = true
+	a.job = jobStartupScan
+	a.finishJob(completion{kind: jobStartupScan})
+	if a.toastMsg != "已禁用「Ghost」" {
+		t.Fatalf("chained rescan replaced the toast with %q", a.toastMsg)
+	}
+	// ...while a scan the user asked for still reports its result.
+	a.job = jobStartupScan
+	a.finishJob(completion{kind: jobStartupScan})
+	if !strings.HasPrefix(a.toastMsg, "已扫描") {
+		t.Fatalf("explicit startup scan should announce its result, got %q", a.toastMsg)
+	}
+
+	// Deleting from the analyzer updates the cached tree in place: no rescan, and the
+	// user stays in the folder they drilled into.
+	proj := filepath.Join(home, "proj")
+	big := filepath.Join(proj, "big.bin")
+	keep := filepath.Join(proj, "keep.txt")
+	if err := os.MkdirAll(proj, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keep, []byte("x"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	projNode := &analyzer.Node{Name: "proj", Path: proj, IsDir: true, Bytes: 600, Files: 2, Children: []*analyzer.Node{
+		{Name: "big.bin", Path: big, Bytes: 500},
+		{Name: "keep.txt", Path: keep, Bytes: 100},
+	}}
+	a.analyzeScanned = true
+	a.analyzeReport = analyzer.Report{
+		RootPath: home, TotalBytes: 900, TotalFiles: 3,
+		Root: &analyzer.Node{Name: "home", Path: home, IsDir: true, Bytes: 900, Files: 3, Children: []*analyzer.Node{
+			projNode,
+			{Name: "other", Path: filepath.Join(home, "other"), IsDir: true, Bytes: 300, Files: 1},
+		}},
+		LargeFiles: []analyzer.LargeFile{{Name: "big.bin", Path: big, Bytes: 500}},
+	}
+	a.analyzeCurPath = proj
+	// big.bin is gone from disk; keep.txt was selected too but its delete failed.
+	a.analyzeSelected = map[string]int64{big: 500, keep: 100}
+	a.job = jobAnalyzeBatchDelete
+	done := completion{kind: jobAnalyzeBatchDelete}
+	done.analyzeDel.count = 1
+	done.analyzeDel.size = 500
+	a.finishJob(done)
+	if a.job != jobIdle {
+		t.Fatalf("analyzer delete must not trigger a rescan, job=%d", a.job)
+	}
+	if a.analyzeCurPath != proj {
+		t.Fatalf("analyzer delete moved the user to %q", a.analyzeCurPath)
+	}
+	if projNode.Bytes != 100 || len(projNode.Children) != 1 || projNode.Children[0].Path != keep {
+		t.Fatalf("tree not updated in place: %+v", projNode)
+	}
+	if a.analyzeReport.TotalBytes != 400 || len(a.analyzeReport.LargeFiles) != 0 {
+		t.Fatalf("report not updated: total=%d large=%d", a.analyzeReport.TotalBytes, len(a.analyzeReport.LargeFiles))
+	}
+
+	// The health badge in the sidebar and the hero agree, and an alert is called out.
+	a.statusHasSnap = true
+	a.statusLastPoll = time.Now().Add(time.Hour)
+	a.statusSnap = status.Snapshot{
+		HostName: "MacBook-Pro", Chip: "Apple M5 Pro", OSVersion: "macOS 26.6", Uptime: "12 天", LogicalCPU: 18,
+		CPUPct: 93, MemTotal: 64 << 30, MemUsed: 50 << 30, MemUsedPct: 78, DiskTotal: 994_600_000_000, DiskFree: 60_000_000_000, DiskUsedPct: 94,
+		BatteryPresent: true, BatteryPct: 7, BatteryState: "电池供电", BatteryCycles: 39,
+		HighCPUAlerts: []status.ProcInfo{{PID: 19870, Name: "PerfPowerServices", CPUPct: 177, HighCPU: true}},
+		TopProcs:      []status.ProcInfo{{PID: 19870, Name: "PerfPowerServices", CPUPct: 177, HighCPU: true}},
+	}
+	a.statusSnap.HealthScore = status.ComputeHealthScore(&a.statusSnap)
+	a.page = statusPage
+	a.toastUntil = time.Time{}
+	settle()
+	if !tt.HasText("1 项提示") {
+		t.Fatal("status hero should call out the active alert next to the score")
+	}
+	if !tt.HasText("电池") {
+		t.Fatal("battery bar must be labelled as the battery")
+	}
+	snap("23-status-alerts.png")
 }

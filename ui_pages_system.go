@@ -2,6 +2,7 @@ package main
 
 import (
 	"clearspace/internal/analyzer"
+	"clearspace/internal/status"
 	"clearspace/internal/units"
 	"fmt"
 	"math"
@@ -72,7 +73,7 @@ func treemapColorsFor(cat analyzer.Category, p macPalette) treemapPalette {
 
 func (a *app) analyzeWorkspace(c *ui.Context, p macPalette) {
 	if !a.analyzeScanned {
-		emptyPane(c, "chart.pie", "磁盘分析", "", p, func() {
+		emptyPane(c, "chart.pie", "磁盘分析", "一次性扫描整块磁盘并生成空间分布图，磁盘较大时需要一些时间，扫描期间无法同时执行其他任务（"+modKeyLabel()+"R）。", p, func() {
 			glassPillButton(c, "empty-an-scan", "扫描磁盘", "viewfinder", true, a.job != jobIdle, p, func() {
 				a.scanAnalyze(analyzer.FullDiskRootPath)
 			})
@@ -820,14 +821,10 @@ func (a *app) statusWorkspace(c *ui.Context, p macPalette) {
 		return
 	}
 	s := a.statusSnap
-	scoreCol := p.green
-	scoreLabel := "健康良好"
-	if s.HealthScore < 65 {
-		scoreCol = p.red
-		scoreLabel = "负载偏高"
-	} else if s.HealthScore < 85 {
-		scoreCol = p.amber
-		scoreLabel = "轻度繁忙"
+	scoreCol, scoreLabel := healthTone(s.HealthScore, p)
+	alertCnt := len(s.HighCPUAlerts)
+	if s.ZombieCount > 0 {
+		alertCnt++
 	}
 
 	ui.Scroll(c.Key("status-scroll")).Fill().Padding(62, 20, 32, 20).ScrollbarInsets(58, 0, 16, 0).Children(func() {
@@ -841,6 +838,9 @@ func (a *app) statusWorkspace(c *ui.Context, p macPalette) {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						label(c, s.HostName, 16, p.label).FontWeight(650)
 						pillBadge(c, scoreLabel, scoreCol, scoreCol.Alpha(0.15))
+						if alertCnt > 0 {
+							pillBadge(c, fmt.Sprintf("%d 项提示", alertCnt), p.amber, p.amberSoft)
+						}
 					})
 					label(c, fmt.Sprintf("%s · %s · %d 逻辑核心", s.Chip, s.OSVersion, s.LogicalCPU), 12, p.labelSec)
 					numLabel(c, fmt.Sprintf("平均负载 %.2f / %.2f / %.2f · 已运行 %s", s.LoadAvg[0], s.LoadAvg[1], s.LoadAvg[2], s.Uptime), 11.5, p.labelTert)
@@ -855,10 +855,10 @@ func (a *app) statusWorkspace(c *ui.Context, p macPalette) {
 				}
 				a.statusMetricCard(c, "CPU 与 GPU", "cpu", fmt.Sprintf("%.1f%%", s.CPUPct),
 					cpuSub,
-					float32(s.CPUPct), p.accent, p)
+					float32(s.CPUPct), usageColor(s.CPUPct, p), p)
 				a.statusMetricCard(c, "内存使用", "memorychip", fmt.Sprintf("%.1f%%", s.MemUsedPct),
 					fmt.Sprintf("%s / %s · Swap %s", units.BytesRAM(int64(s.MemUsed)), units.BytesRAM(int64(s.MemTotal)), units.BytesRAM(int64(s.SwapUsed))),
-					float32(s.MemUsedPct), p.accent, p)
+					float32(s.MemUsedPct), usageColor(s.MemUsedPct, p), p)
 			})
 
 			ui.Row(c).Gap(12).AlignItems(ui.Stretch).Children(func() {
@@ -866,17 +866,9 @@ func (a *app) statusWorkspace(c *ui.Context, p macPalette) {
 					units.BytesSI(int64(s.DiskFree)), units.BytesSI(int64(s.DiskReadRate)), units.BytesSI(int64(s.DiskWriteRate)), s.DiskSMART)
 				a.statusMetricCard(c, "磁盘容量与 I/O", "internaldrive", fmt.Sprintf("%.1f%%", s.DiskUsedPct),
 					diskSub,
-					float32(s.DiskUsedPct), p.accent, p)
+					float32(s.DiskUsedPct), usageColor(s.DiskUsedPct, p), p)
 
-				netTitle := "网络与电源"
-				netVal := fmt.Sprintf("↓ %s/s · ↑ %s/s", units.BytesSI(int64(s.NetRxRate)), units.BytesSI(int64(s.NetTxRate)))
-				netSub := "实时活动网卡吞吐"
-				battPct := float32(0)
-				if s.BatteryPresent {
-					battPct = float32(s.BatteryPct)
-					netSub = fmt.Sprintf("电池 %d%%（%s · 循环 %d 次）", s.BatteryPct, s.BatteryState, s.BatteryCycles)
-				}
-				a.statusMetricCard(c, netTitle, "network", netVal, netSub, battPct, p.green, p)
+				a.statusNetPowerCard(c, s, p)
 			})
 
 			// High-CPU alert or Zombie process diagnostic banner (read-only, matching mo status)
@@ -923,6 +915,65 @@ func (a *app) statusWorkspace(c *ui.Context, p macPalette) {
 				}
 			})
 		})
+	})
+}
+
+// healthTone maps the 0-100 health score to its color and label; the sidebar badge
+// and the status hero share it so they can never disagree.
+func healthTone(score int, p macPalette) (ui.Color, string) {
+	switch {
+	case score < 65:
+		return p.red, "负载偏高"
+	case score < 85:
+		return p.amber, "轻度繁忙"
+	}
+	return p.green, "健康良好"
+}
+
+// usageColor escalates a utilisation bar as it approaches capacity.
+func usageColor(pct float64, p macPalette) ui.Color {
+	switch {
+	case pct >= 90:
+		return p.red
+	case pct >= 75:
+		return p.amber
+	}
+	return p.accent
+}
+
+// batteryColor follows the charge level; a low battery that is charging is a caution, not an alarm.
+func batteryColor(pct int, charging bool, p macPalette) ui.Color {
+	switch {
+	case pct <= 20 && !charging:
+		return p.red
+	case pct <= 40:
+		return p.amber
+	}
+	return p.green
+}
+
+// statusNetPowerCard keeps network throughput and battery charge as two separately
+// labelled readings: the bar belongs to the battery and says so.
+func (a *app) statusNetPowerCard(c *ui.Context, s status.Snapshot, p macPalette) {
+	ui.Column(c).Grow(1).Basis(0).Padding(14, 16).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Gap(8).Children(func() {
+		ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
+			symbol(c, "network", 13.5, p.accent)
+			label(c, "网络与电源", 12, p.labelSec).FontWeight(580)
+		})
+		numLabel(c, fmt.Sprintf("↓ %s/s · ↑ %s/s", units.BytesSI(int64(s.NetRxRate)), units.BytesSI(int64(s.NetTxRate))), 19, p.label).FontWeight(670)
+		if !s.BatteryPresent {
+			numLabel(c, "实时活动网卡吞吐 · 未检测到电池", 11, p.labelTert)
+			return
+		}
+		battCol := batteryColor(s.BatteryPct, s.BatteryCharging, p)
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			label(c, "电池", 11, p.labelSec).FontWeight(560).Shrink(0)
+			ui.Box(c).Height(5).Grow(1).MinWidth(0).Radius(2.5).Background(p.label.Alpha(0.08)).Clip().Children(func() {
+				ui.Box(c).Height(5).Radius(2.5).WidthPercent(float32(min(100, max(2, s.BatteryPct)))).Background(battCol)
+			})
+			numLabel(c, fmt.Sprintf("%d%%", s.BatteryPct), 11, battCol).FontWeight(620).Shrink(0)
+		})
+		numLabel(c, fmt.Sprintf("%s · 循环 %d 次", s.BatteryState, s.BatteryCycles), 11, p.labelTert)
 	})
 }
 

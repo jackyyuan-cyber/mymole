@@ -17,6 +17,12 @@ func TestComputeHealthScoreAndCollect(t *testing.T) {
 		t.Fatalf("stressed score = %d, want < 60", stressed)
 	}
 
+	// A runaway process shown as an alert must take the score off a perfect 100.
+	alerted := ComputeHealthScore(&Snapshot{CPUPct: 20, MemUsedPct: 45, DiskUsedPct: 50, HighCPUAlerts: []ProcInfo{{Name: "busy", CPUPct: 177}}})
+	if alerted >= 100 {
+		t.Fatalf("score with a high-CPU alert = %d, want < 100", alerted)
+	}
+
 	col := NewCollector()
 	snap := col.Collect(context.Background(), t.TempDir())
 	if snap.LogicalCPU <= 0 || snap.MemTotal == 0 {

@@ -198,7 +198,7 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 					}
 					openBtn.OnClick(func() {
 						if err := permissions.OpenPrivacyPane(it.SettingsURL); err != nil {
-							a.showToast("无法打开系统设置："+err.Error(), false, 3200*time.Millisecond)
+							a.showError("无法打开系统设置："+err.Error(), 3200*time.Millisecond)
 							return
 						}
 						if isWindows() && it.ID == "admin_elevation" {

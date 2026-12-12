@@ -77,3 +77,64 @@ func TestLayoutTreemapAndNodeTrail(t *testing.T) {
 		t.Fatalf("unexpected trail: %+v", trail)
 	}
 }
+
+func TestPruneNodeUpdatesAncestorsInPlace(t *testing.T) {
+	root := &Node{
+		Name: "Macintosh HD", Path: FullDiskRootPath, IsDir: true, Bytes: 1000, Files: 10,
+		Children: []*Node{
+			{Name: "Library", Path: "/Users/test/Library", IsDir: true, Bytes: 700, Files: 7, Children: []*Node{
+				{Name: "Caches", Path: "/Users/test/Library/Caches", IsDir: true, Bytes: 500, Files: 5},
+				{Name: "Logs", Path: "/Users/test/Library/Logs", IsDir: true, Bytes: 200, Files: 2},
+			}},
+			{Name: "Movies", Path: "/Users/test/Movies", IsDir: true, Bytes: 300, Files: 3},
+		},
+	}
+
+	// A cached node is removed and every ancestor shrinks; siblings re-sort by size.
+	bytes, files := PruneNode(root, "/Users/test/Library/Caches", 0)
+	if bytes != 500 || files != 5 {
+		t.Fatalf("PruneNode = (%d, %d), want (500, 5)", bytes, files)
+	}
+	if FindNode(root, "/Users/test/Library/Caches") != nil {
+		t.Fatal("pruned node is still in the tree")
+	}
+	if lib := FindNode(root, "/Users/test/Library"); lib.Bytes != 200 || lib.Files != 2 || len(lib.Children) != 1 {
+		t.Fatalf("parent not updated: %+v", lib)
+	}
+	if root.Bytes != 500 || root.Files != 5 {
+		t.Fatalf("root not updated: bytes=%d files=%d", root.Bytes, root.Files)
+	}
+	if root.Children[0].Name != "Movies" {
+		t.Fatalf("children not re-sorted by size: first is %s", root.Children[0].Name)
+	}
+
+	// A file below the cached depth shrinks its deepest cached ancestor chain instead.
+	bytes, _ = PruneNode(root, "/Users/test/Movies/2025/trip/clip.mov", 120)
+	if bytes != 120 {
+		t.Fatalf("fallback PruneNode bytes = %d, want 120", bytes)
+	}
+	if mv := FindNode(root, "/Users/test/Movies"); mv.Bytes != 180 {
+		t.Fatalf("uncached delete did not shrink ancestor: %d", mv.Bytes)
+	}
+	if root.Bytes != 380 {
+		t.Fatalf("root after fallback = %d, want 380", root.Bytes)
+	}
+
+	// Paths outside the tree and the root itself are left alone.
+	if b, _ := PruneNode(root, "/private/var/tmp/x", 50); b != 0 || root.Bytes != 380 {
+		t.Fatalf("out-of-tree path changed the tree: %d / %d", b, root.Bytes)
+	}
+	if b, _ := PruneNode(root, FullDiskRootPath, 50); b != 0 {
+		t.Fatal("root must not be prunable")
+	}
+
+	large := []LargeFile{
+		{Name: "a.bin", Path: "/Users/test/Movies/a.bin"},
+		{Name: "b.bin", Path: "/Users/test/Movies2/b.bin"},
+		{Name: "c.bin", Path: "/Users/test/Library/Logs/c.bin"},
+	}
+	left := PruneLargeFiles(large, []string{"/Users/test/Movies", "/Users/test/Library/Logs/c.bin"})
+	if len(left) != 1 || left[0].Name != "b.bin" {
+		t.Fatalf("PruneLargeFiles = %+v, want only b.bin", left)
+	}
+}
