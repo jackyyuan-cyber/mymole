@@ -18,8 +18,9 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 		if isWindows() {
 			desc = "集中审计 Windows 注册表自启动项（HKCU / HKLM）与启动文件夹快捷方式，自动标记缺失程序残留并支持一键开关或移除。"
 		}
-		emptyPane(c, "power", "开机启动与后台项管理", desc, p, func() {
-			glassPillButton(c, "empty-startup-scan", "扫描启动项", "viewfinder", true, a.job != jobIdle, p, a.scanStartup)
+		a.heroPane(c, p, hero{
+			key: "empty-startup-scan", icon: "power", title: "启动项管理", cta: "扫描", name: "扫描启动项",
+			body: desc, job: jobStartupScan, start: a.scanStartup,
 		})
 		return
 	}
@@ -33,37 +34,24 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 		kindCounts[it.Kind]++
 	}
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Box(c).Height(58).Shrink(0)
+	arrive(c, ui.Column(c.Key("startup-results"))).Fill().Children(func() {
+		ui.Box(c).Height(contentTop).Shrink(0)
 
-		// Top summary card + System Settings shortcut
-		ui.Row(c).Padding(0, 20, 10, 20).Children(func() {
-			ui.Row(c).FillWidth().Padding(11, 16).Radius(12).Background(p.sidebarFill).Border(1, p.separator).Gap(18).AlignItems(ui.Center).Children(func() {
-				ui.Column(c).Gap(1).Children(func() {
-					label(c, "启动项总数", 10.5, p.labelSec)
-					rollingNum(c, "st-total", fmt.Sprintf("%d 项", total), 15, p.label).FontWeight(640)
-				})
-				ui.Box(c).Width(1).Height(24).Background(p.separator)
-				ui.Column(c).Gap(1).Children(func() {
-					label(c, "已启用", 10.5, p.labelSec)
-					rollingNum(c, "st-enabled", fmt.Sprintf("%d 项", enabled), 15, p.accent).FontWeight(640)
-				})
-				ui.Box(c).Width(1).Height(24).Background(p.separator)
-				ui.Column(c).Gap(1).Children(func() {
-					label(c, "运行中", 10.5, p.labelSec)
-					rollingNum(c, "st-running", fmt.Sprintf("%d 项", running), 15, p.green).FontWeight(640)
+		// Masthead: the count set large, the rest beside it in the small mono voice.
+		ui.Row(c).Padding(0, 20, 12, 20).Children(func() {
+			ui.Row(c).FillWidth().Padding(2, 6, 0, 6).Gap(12).AlignItems(ui.Center).Children(func() {
+				ui.Row(c).Gap(12).AlignItems(ui.Baseline).Children(func() {
+					rollingFigure(c, "st-total", fmt.Sprintf("%d 项", total), 30, p.label)
+					monoLabel(c, fmt.Sprintf("已启用 %d · 运行中 %d", enabled, running), 11.5, p.labelTert)
 				})
 				if missing > 0 {
-					ui.Box(c).Width(1).Height(24).Background(p.separator)
-					missBtn := ui.ButtonBase(c.Key("st-stat-missing")).Label("筛选失效启动项").Padding(2, 6).Radius(7).Cursor(ui.CursorPointer)
+					missBtn := ui.ButtonBase(c.Key("st-stat-missing")).Label("筛选失效启动项").Height(24).Padding(0, 10).Radius(12).Center().Cursor(ui.CursorPointer)
+					bg, fg := p.amberSoft, p.amber
 					if a.startupOnlyBroken {
-						missBtn.Background(p.amberSoft)
+						bg, fg = p.amber, p.ctaText
 					}
-					missBtn.Children(func() {
-						ui.Column(c).Gap(1).AlignItems(ui.Start).Children(func() {
-							label(c, "目标缺失", 10.5, p.amber)
-							rollingNum(c, "st-missing", fmt.Sprintf("%d 项残留", missing), 15, p.red).FontWeight(650)
-						})
+					missBtn.Background(missBtn.AnimateColor("bg", bg, animColor)).Children(func() {
+						rollingNum(c, "st-missing", fmt.Sprintf("%d 项目标缺失", missing), 11, fg).FontWeight(600)
 					}).OnClick(func() {
 						a.startupOnlyBroken = !a.startupOnlyBroken
 						if a.startupOnlyBroken {
@@ -78,8 +66,8 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 				if isWindows() {
 					sysLabel = "Windows 启动设置"
 				}
-				sysBtn := ui.ButtonBase(c.Key("st-open-sys")).Label(sysLabel).Height(30).Padding(0, 12).Radius(8).Gap(6).Center().Cursor(ui.CursorPointer)
-				sysBtn.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
+				sysBtn := ui.ButtonBase(c.Key("st-open-sys")).Label(sysLabel).Height(30).Padding(0, 12).Radius(15).Gap(6).Center().Cursor(ui.CursorPointer)
+				sysBtn.Background(p.controlFill).Children(func() {
 					symbol(c, "gearshape", 12, p.label)
 					label(c, sysLabel, 11.5, p.label).FontWeight(560)
 				}).OnClick(func() {
@@ -103,8 +91,8 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 				bg := p.controlFill
 				fg := p.labelSec
 				if active {
-					bg = p.accent
-					fg = p.accentText
+					bg = p.cta
+					fg = p.ctaText
 					if warn {
 						bg = p.amber
 					}
@@ -170,13 +158,13 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 		// Virtualized Startup Items List
 		ui.List(c.Key("startup-list"), &a.startupList, len(visible), func(i int) {
 			it := a.startupItems[visible[i]]
-			ui.Box(c.Key("stw-"+it.ID)).Padding(2, 16).Children(func() {
+			ui.Box(c.Key("stw-"+it.ID)).Padding(1, 14).Children(func() {
 				row := ui.Row(c.Key("str-"+it.ID)).
-					Height(68).Padding(0, 14).Radius(11).Gap(12).
-					AlignItems(ui.Center).Border(1, p.separator)
-				bg := p.sidebarFill
+					Height(62).Padding(0, 12).Radius(10).Gap(12).
+					AlignItems(ui.Center)
+				bg := ui.Transparent
 				if it.MissingProgram {
-					bg = p.amberSoft.Alpha(0.45)
+					bg = p.amberSoft.Alpha(0.5)
 				} else if row.Hovered() {
 					bg = p.rowHover
 				}
@@ -288,10 +276,10 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 						} else if it.ManagedBySystem {
 							cfgBtn := ui.ButtonBase(c.Key("st-sys-"+it.ID)).
 								Label("在系统设置中管理 " + it.Name).
-								Height(28).Padding(0, 10).Radius(7).Gap(4).Center().Cursor(ui.CursorPointer)
-							cfgBtn.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
-								symbol(c, "gearshape", 11, p.accent)
-								label(c, "系统设置", 11, p.accent).FontWeight(560)
+								Height(28).Padding(0, 11).Radius(14).Gap(4).Center().Cursor(ui.CursorPointer)
+							cfgBtn.Background(p.controlFill).Children(func() {
+								symbol(c, "gearshape", 11, p.label)
+								label(c, "系统设置", 11, p.label).FontWeight(560)
 							}).OnClick(func() {
 								if err := startup.OpenSystemSettings(); err != nil {
 									a.showError("无法打开系统设置："+err.Error(), 3000*time.Millisecond)
@@ -307,7 +295,7 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 							rp := revealPath
 							fb := ui.ButtonBase(c.Key("st-rev-"+it.ID)).
 								Label("显示 " + it.Name).
-								Size(28, 28).Radius(7).Center().
+								Size(28, 28).Radius(14).Center().
 								Tooltip("在" + fileManagerName() + "中显示").Cursor(ui.CursorPointer)
 							fb.Background(func() ui.Color {
 								if fb.Hovered() {
@@ -325,7 +313,7 @@ func (a *app) startupWorkspace(c *ui.Context, p macPalette) {
 							targetItem := it
 							del := ui.ButtonBase(c.Key("st-del-"+it.ID)).
 								Label("移除 " + it.Name).
-								Size(28, 28).Radius(7).Center().
+								Size(28, 28).Radius(14).Center().
 								Disabled(a.job != jobIdle).
 								Tooltip(func() string {
 									if targetItem.Kind == startup.KindLoginItem {

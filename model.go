@@ -242,6 +242,10 @@ type app struct {
 	analyzeHoverPath string
 	analyzeHoverSize int64
 	analyzeHoverPct  float64
+	analyzeHoverCat  analyzer.Category
+	analyzeShares    analyzeShares
+	analyzeStageW    float32 // the treemap's stage as last drawn
+	analyzeStageH    float32
 	analyzeDelTarget string
 	analyzeDelSize   int64
 	analyzeDelPerm   bool
@@ -296,6 +300,8 @@ type app struct {
 
 	// Settings, Permissions & Self-Updater
 	prefs                 settings.Settings
+	flow                  flow // the moving ground's washes and how far they have drifted
+	heroSeen              bool // this build drew a hero: the ground may be as lively as it likes
 	applyAppearance       func(settings.AppearanceMode)
 	permItems             []permissions.Item
 	hasFullDisk           bool
@@ -308,7 +314,10 @@ type app struct {
 	setUpdateAutoDownload func(bool)
 
 	// History, Issues, Search & Toast
-	sidebarCollapsed bool
+	groupLast        [groupCount]int // last page visited in each section, stored +1
+	cleanReview      bool            // deep clean: results list opened from the summary
+	cleanDone        cleanDone       // deep clean: what the last run gave back, until dismissed
+	heroFresh        bool            // a result landed that its hero has not shown yet
 	events           []history.Entry
 	issues           []string
 	notice           string
@@ -420,20 +429,17 @@ func (a *app) checkAppUpdates() {
 	a.showToast("当前环境未启用更新服务", false, 2400*time.Millisecond)
 }
 
-func (a *app) toggleSidebar() {
-	a.sidebarCollapsed = !a.sidebarCollapsed
-}
-
 func (a *app) goTo(target int) {
 	if a.page == target {
 		return
 	}
-	if target >= a.page {
+	if a.navOrder(target) >= a.navOrder(a.page) {
 		a.navDir = 1
 	} else {
 		a.navDir = -1
 	}
 	a.page = target
+	a.groupLast[groupOf(target)] = target + 1
 	a.filterQuery = ""
 
 	// Lazy-trigger lightweight diagnostics when opening Optimizer, Startup or Status.
@@ -635,6 +641,15 @@ func (a *app) startJob(kind int, label string, maxSteps int) context.Context {
 	return ctx
 }
 
+// cleanDone is the outcome of a deep clean, shown in place of the list until
+// the user moves on.
+type cleanDone struct {
+	show      bool
+	count     int
+	bytes     int64
+	permanent bool
+}
+
 func (a *app) cancelJob() {
 	if a.cancel != nil {
 		a.cancel()
@@ -645,6 +660,7 @@ func (a *app) scanClean() {
 	if a.job != jobIdle {
 		return
 	}
+	a.cleanDone = cleanDone{}
 	ctx := a.startJob(jobCleanScan, "正在深度扫描…", cleaner.CategoryCount)
 	ret := time.Duration(a.retentionDays) * 24 * time.Hour
 	opts := cleaner.ScanOptions{
@@ -1345,6 +1361,9 @@ func (a *app) finishJob(r completion) {
 	switch r.kind {
 	case jobCleanScan:
 		a.scanned = true
+		a.cleanReview = false
+		a.cleanDone = cleanDone{}
+		a.heroFresh = true
 		a.cleanDataRev++
 		a.groups = [cleaner.CategoryCount]group{}
 		a.issues = r.cleanScan.Issues
@@ -1396,7 +1415,13 @@ func (a *app) finishJob(r completion) {
 			Canceled:  r.canceled,
 			Permanent: a.cleanPermanent,
 		})
-		a.showToast(fmt.Sprintf("已清理 %d 项，释放 %s", cnt, units.BytesSI(r.cleanMove.Bytes)), !r.canceled && cnt > 0, 4200*time.Millisecond)
+		if cnt > 0 && a.page == cleanPage {
+			// The page itself reports it: the ring gives the space back.
+			a.cleanDone = cleanDone{show: true, count: cnt, bytes: r.cleanMove.Bytes, permanent: a.cleanPermanent}
+			a.heroFresh = true
+		} else {
+			a.showToast(fmt.Sprintf("已清理 %d 项，释放 %s", cnt, units.BytesSI(r.cleanMove.Bytes)), !r.canceled && cnt > 0, 4200*time.Millisecond)
+		}
 
 	case jobUninstallScan:
 		a.appsScanned = true

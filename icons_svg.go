@@ -56,6 +56,8 @@ var fallbackSVGPaths = map[string]string{
 	"sidebar.left":                           `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/>`,
 	"sidebar.right":                          `<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/>`,
 	"slider.horizontal.3":                    `<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/>`,
+	"circle.lefthalf.filled":                 `<circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M8 4.5v15"/><path d="M4.5 8v8"/>`,
+	"sun.max":                                `<circle cx="12" cy="12" r="4"/><path d="M12 2v3"/><path d="M12 19v3"/><path d="M2 12h3"/><path d="M19 12h3"/><path d="M4.9 4.9l2.1 2.1"/><path d="M17 17l2.1 2.1"/><path d="M4.9 19.1L7 17"/><path d="M17 7l2.1-2.1"/>`,
 	"sparkles":                               `<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 3l.7 2L22 5.7 19.7 6.4 19 8.5l-.7-2.1L16 5.7l2.3-.7z"/>`,
 	"square.stack.3d.up":                     `<path d="M12 3l8 4.5-8 4.5-8-4.5z"/><path d="M4 12l8 4.5 8-4.5"/><path d="M4 16.5L12 21l8-4.5"/>`,
 	"stethoscope":                            `<path d="M6 4v5a4 4 0 0 0 8 0V4"/><path d="M10 13v3a4 4 0 0 0 8 0v-2"/><circle cx="18" cy="12" r="2"/>`,

@@ -12,7 +12,7 @@ import (
 // --- 11. Settings: macOS Access Permissions & UI Theme ---
 
 func (a *app) settingsWorkspace(c *ui.Context, p macPalette) {
-	ui.Scroll(c.Key("settings-scroll")).TrackScroll(&a.settingsScroll).Fill().Padding(62, 22, 48, 22).ScrollbarInsets(58, 0, 12, 0).Children(func() {
+	ui.Scroll(c.Key("settings-scroll")).TrackScroll(&a.settingsScroll).Fill().Padding(contentTop, 22, 48, 22).ScrollbarInsets(contentTop-6, 0, 12, 0).Children(func() {
 		ui.Column(c).Gap(16).Children(func() {
 			// Section 1: Software Update (MyGo Native Updater)
 			a.settingsUpdateCard(c, p)
@@ -36,12 +36,9 @@ func (a *app) settingsUpdateCard(c *ui.Context, p macPalette) {
 	ui.Column(c).Padding(16, 18).Radius(14).Background(p.sidebarFill).Border(1, p.separator).Gap(12).Children(func() {
 		// Header row
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(32, 32).Radius(9).Background(p.accentSoft).Center().Children(func() {
-				symbol(c, "arrow.down.circle", 16, p.accent)
-			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					label(c, "软件更新", 14, p.label).FontWeight(630)
+					titleLabel(c, "软件更新", 15.5, p.label)
 					pillBadge(c, "v"+ver, p.labelSec, p.controlFill)
 					if isPrereleaseVersion(ver) {
 						pillBadge(c, "测试版", p.amber, p.amberSoft)
@@ -61,16 +58,16 @@ func (a *app) settingsUpdateCard(c *ui.Context, p macPalette) {
 				label(c, meta, 11.5, p.labelSec)
 			})
 
-			chkBtn := ui.ButtonBase(c.Key("upd-check")).Label("检查更新").Height(30).Padding(0, 14).Radius(8).Gap(6).Center().Cursor(ui.CursorPointer)
-			chkBtn.Background(p.accent).Children(func() {
-				symbol(c, "arrow.clockwise", 11.5, p.accentText)
-				label(c, "检查更新", 12, p.accentText).FontWeight(600)
+			chkBtn := ui.ButtonBase(c.Key("upd-check")).Label("检查更新").Height(30).Padding(0, 14).Radius(15).Gap(6).Center().Cursor(ui.CursorPointer)
+			chkBtn.Background(p.cta).Children(func() {
+				symbol(c, "arrow.clockwise", 11.5, p.ctaText)
+				label(c, "检查更新", 12, p.ctaText).FontWeight(600)
 			}).OnClick(a.checkAppUpdates)
 		})
 
 		// Preferences toggles
 		ui.Row(c).Gap(12).AlignItems(ui.Stretch).Children(func() {
-			ui.Row(c).Grow(1).Basis(0).Padding(10, 12).Radius(10).Background(p.controlFill.Alpha(0.55)).Border(1, p.separator).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).Basis(0).Padding(10, 12).Radius(10).Background(p.controlFill.Alpha(0.6)).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 					label(c, "自动检查更新", 12.5, p.label).FontWeight(580)
 					label(c, "每日检查新版本", 10.5, p.labelTert)
@@ -84,7 +81,7 @@ func (a *app) settingsUpdateCard(c *ui.Context, p macPalette) {
 				})
 			})
 
-			ui.Row(c).Grow(1).Basis(0).Padding(10, 12).Radius(10).Background(p.controlFill.Alpha(0.55)).Border(1, p.separator).Gap(10).AlignItems(ui.Center).Children(func() {
+			ui.Row(c).Grow(1).Basis(0).Padding(10, 12).Radius(10).Background(p.controlFill.Alpha(0.6)).Gap(10).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Grow(1).MinWidth(0).Gap(1).Children(func() {
 					label(c, "自动下载安装", 12.5, p.label).FontWeight(580)
 					label(c, "下次启动生效", 10.5, p.labelTert)
@@ -105,12 +102,9 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 	ui.Column(c).Padding(16, 18).Radius(14).Background(p.sidebarFill).Border(1, p.separator).Gap(12).Children(func() {
 		// Header row
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(32, 32).Radius(9).Background(p.accentSoft).Center().Children(func() {
-				symbol(c, "lock.shield.fill", 15, p.accent)
-			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					label(c, "系统访问权限管理", 14, p.label).FontWeight(630)
+					titleLabel(c, "系统访问权限管理", 15.5, p.label)
 					if isWindows() {
 						if len(a.permItems) > 0 && a.permItems[0].State == permissions.StateGranted {
 							pillBadge(c, "管理员模式", p.green, p.greenSoft)
@@ -131,8 +125,8 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 			})
 
 			if a.appBundlePath != "" {
-				locBtn := ui.ButtonBase(c.Key("perm-locate-app")).Label("定位应用").Height(28).Padding(0, 11).Radius(8).Gap(5).Center().Cursor(ui.CursorPointer)
-				locBtn.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
+				locBtn := ui.ButtonBase(c.Key("perm-locate-app")).Label("定位应用").Height(28).Padding(0, 11).Radius(14).Gap(5).Center().Cursor(ui.CursorPointer)
+				locBtn.Background(p.controlFill).Children(func() {
 					symbol(c, "folder", 11.5, p.label)
 					label(c, "定位应用", 11.5, p.label).FontWeight(560)
 				}).OnClick(func() {
@@ -140,10 +134,10 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 				})
 			}
 
-			refBtn := ui.ButtonBase(c.Key("perm-recheck")).Label("重新检测").Height(28).Padding(0, 11).Radius(8).Gap(5).Center().Cursor(ui.CursorPointer)
-			refBtn.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
-				symbol(c, "arrow.clockwise", 11.5, p.accent)
-				label(c, "重新检测", 11.5, p.accent).FontWeight(580)
+			refBtn := ui.ButtonBase(c.Key("perm-recheck")).Label("重新检测").Height(28).Padding(0, 11).Radius(14).Gap(5).Center().Cursor(ui.CursorPointer)
+			refBtn.Background(p.controlFill).Children(func() {
+				symbol(c, "arrow.clockwise", 11.5, p.label)
+				label(c, "重新检测", 11.5, p.label).FontWeight(560)
 			}).OnClick(func() {
 				a.refreshPermissions()
 				if a.hasFullDisk {
@@ -157,11 +151,11 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 		// Individual macOS Privacy Permission items
 		for _, item := range a.permItems {
 			it := item
-			rowBg := p.controlFill.Alpha(0.55)
+			rowBg := p.controlFill.Alpha(0.6)
 			if it.State == permissions.StateDenied {
 				rowBg = p.amberSoft.Alpha(0.65)
 			}
-			ui.Column(c.Key("perm-item-"+it.ID)).Padding(12, 14).Radius(11).Background(rowBg).Border(1, p.separator).Gap(6).Children(func() {
+			ui.Column(c.Key("perm-item-"+it.ID)).Padding(12, 14).Radius(11).Background(rowBg).Gap(6).Children(func() {
 				ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
 					ui.Column(c).Grow(1).MinWidth(0).Gap(3).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
@@ -184,14 +178,14 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 					} else if it.State == permissions.StateDenied {
 						openBtnLabel = "前往系统设置"
 					}
-					openBtn := ui.ButtonBase(c.Key("perm-open-"+it.ID)).Label(openBtnLabel+" · "+it.Name).Height(30).Padding(0, 12).Radius(8).Gap(5).Center().Cursor(ui.CursorPointer)
+					openBtn := ui.ButtonBase(c.Key("perm-open-"+it.ID)).Label(openBtnLabel+" · "+it.Name).Height(30).Padding(0, 12).Radius(15).Gap(5).Center().Cursor(ui.CursorPointer)
 					if it.State == permissions.StateDenied {
-						openBtn.Background(p.accent).Children(func() {
-							symbol(c, "gearshape", 11.5, p.accentText)
-							label(c, openBtnLabel, 11.5, p.accentText).FontWeight(600)
+						openBtn.Background(p.cta).Children(func() {
+							symbol(c, "gearshape", 11.5, p.ctaText)
+							label(c, openBtnLabel, 11.5, p.ctaText).FontWeight(600)
 						})
 					} else {
-						openBtn.Background(p.sidebarActive).Border(1, p.controlBorder).Children(func() {
+						openBtn.Background(p.controlFill).Children(func() {
 							symbol(c, "arrow.up.right.square", 11.5, p.label)
 							label(c, openBtnLabel, 11.5, p.label).FontWeight(560)
 						})
@@ -220,8 +214,8 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 
 		// Terminal sudo Touch ID quick control (macOS only)
 		if isDarwin() {
-			ui.Row(c).Padding(11, 14).Radius(11).Background(p.controlFill.Alpha(0.55)).Border(1, p.separator).Gap(10).AlignItems(ui.Center).Children(func() {
-				symbol(c, "touchid", 16, p.accent)
+			ui.Row(c).Padding(11, 14).Radius(11).Background(p.controlFill.Alpha(0.6)).Gap(10).AlignItems(ui.Center).Children(func() {
+				symbol(c, "touchid", 16, p.labelSec)
 				ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 						label(c, "终端 sudo Touch ID 授权", 12.5, p.label).FontWeight(600)
@@ -237,8 +231,8 @@ func (a *app) settingsPermissionsCard(c *ui.Context, p macPalette) {
 				if a.touchIDEnabled {
 					tidText = "关闭 Touch ID"
 				}
-				tidBtn := ui.ButtonBase(c.Key("set-toggle-touchid")).Label(tidText).Height(28).Padding(0, 11).Radius(8).Center().Disabled(a.job != jobIdle).Cursor(ui.CursorPointer)
-				tidBtn.Background(p.sidebarActive).Border(1, p.controlBorder).Children(func() {
+				tidBtn := ui.ButtonBase(c.Key("set-toggle-touchid")).Label(tidText).Height(28).Padding(0, 11).Radius(14).Center().Disabled(a.job != jobIdle).Cursor(ui.CursorPointer)
+				tidBtn.Background(p.controlFill).Children(func() {
 					label(c, tidText, 11.5, p.label).FontWeight(560)
 				}).OnClick(a.toggleTouchID)
 			})
@@ -250,17 +244,14 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 	ui.Column(c).Padding(16, 18).Radius(14).Background(p.sidebarFill).Border(1, p.separator).Gap(16).Children(func() {
 		// Header row
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-			ui.Box(c).Size(32, 32).Radius(9).Background(p.accentSoft).Center().Children(func() {
-				symbol(c, "paintbrush.fill", 15, p.accent)
-			})
 			ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
-				label(c, "界面与主题外观", 14, p.label).FontWeight(630)
-				label(c, "实时切换浅色/深色外观、主题强调色、画布氛围与列表密度，设置自动保存在本地。", 11.5, p.labelSec)
+				titleLabel(c, "界面与主题外观", 15.5, p.label)
+				label(c, "浅色或深色、一种强调色、分区底色与列表密度，设置自动保存在本地。", 11.5, p.labelSec)
 			})
 
-			resetBtn := ui.ButtonBase(c.Key("theme-reset")).Label("恢复默认").Height(28).Padding(0, 11).Radius(8).Center().Cursor(ui.CursorPointer)
-			resetBtn.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
-				label(c, "恢复默认", 11.5, p.labelSec).FontWeight(560)
+			resetBtn := ui.ButtonBase(c.Key("theme-reset")).Label("恢复默认").Height(28).Padding(0, 11).Radius(14).Center().Cursor(ui.CursorPointer)
+			resetBtn.Background(p.controlFill).Children(func() {
+				label(c, "恢复默认", 11.5, p.label).FontWeight(560)
 			}).OnClick(a.resetThemeSettings)
 		})
 
@@ -274,8 +265,8 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 					desc string
 				}{
 					{settings.AppearanceSystem, "跟随系统", "随系统外观自动切换"},
-					{settings.AppearanceLight, "浅色模式", "清透明亮液态玻璃"},
-					{settings.AppearanceDark, "深色模式", "低眩光深邃暗夜"},
+					{settings.AppearanceLight, "浅色模式", "始终使用浅色"},
+					{settings.AppearanceDark, "深色模式", "始终使用深色"},
 				}
 				for _, m := range modes {
 					cur := m
@@ -286,8 +277,8 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 					bCol := p.separator
 					bg := p.controlFill.Alpha(0.45)
 					if active {
-						bCol = p.accent
-						bg = p.accentSoft
+						bCol = p.label
+						bg = p.controlFill
 					} else if card.Hovered() {
 						bg = p.sidebarHover
 					}
@@ -304,7 +295,7 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 								ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
 									label(c, cur.name, 12.5, p.label).FontWeight(600)
 									if active {
-										symbol(c, "checkmark.circle.fill", 12, p.accent)
+										symbol(c, "checkmark.circle.fill", 12, p.label)
 									}
 								})
 								label(c, cur.desc, 10.5, p.labelTert)
@@ -324,9 +315,9 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 		// 2. Accent Color Picker (8 macOS-native presets)
 		ui.Column(c).Gap(9).Children(func() {
 			ui.Row(c).AlignItems(ui.Center).Children(func() {
-				label(c, "主题强调色", 12.5, p.label).FontWeight(600)
+				label(c, "强调色", 12.5, p.label).FontWeight(600)
 				ui.Spacer(c)
-				label(c, accentSpecFor(a.prefs.Accent).name, 11.5, p.accent).FontWeight(580)
+				monoLabel(c, accentSpecFor(a.prefs.Accent).name, 11, p.labelTert)
 			})
 			ui.Row(c).Wrap().Gap(10).AlignItems(ui.Center).Children(func() {
 				for _, sp := range accentSpecs {
@@ -338,19 +329,19 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 					}
 					btn := ui.ButtonBase(c.Key("accent-"+string(spec.id))).
 						Label(spec.name).
-						Padding(6, 10).Radius(10).Gap(7).Center().Cursor(ui.CursorPointer)
-					bg := p.controlFill.Alpha(0.45)
-					borderCol := p.separator
+						Padding(6, 12, 6, 8).Radius(17).Gap(7).Center().Cursor(ui.CursorPointer)
+					bg := ui.Transparent
+					borderCol := ui.Transparent
 					if active {
-						bg = swatchCol.Alpha(0.14)
-						borderCol = swatchCol
+						bg = p.controlFill
+						borderCol = p.label
 					} else if btn.Hovered() {
 						bg = p.sidebarHover
 					}
-					btn.Background(btn.AnimateColor("bg", bg, animColor)).Border(1, borderCol).Children(func() {
+					btn.Background(btn.AnimateColor("bg", bg, animColor)).Border(1.5, borderCol).Children(func() {
 						ui.Box(c).Size(18, 18).Radius(9).Background(swatchCol).Center().Children(func() {
 							if active {
-								symbol(c, "checkmark", 9.5, ui.Hex("#FFFFFF"))
+								symbol(c, "checkmark", 9.5, p.accentText)
 							}
 						})
 						label(c, spec.name, 11.5, p.label).FontWeight(func() int {
@@ -381,8 +372,8 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 						name string
 						icon string
 					}{
-						{settings.SurfaceTahoe, "液态光晕", "sparkles"},
-						{settings.SurfaceMinimal, "纯净留白", "rectangle"},
+						{settings.SurfaceTahoe, "分区底色", "circle.lefthalf.filled"},
+						{settings.SurfaceMinimal, "统一底色", "rectangle"},
 					} {
 						cur := opt
 						active := a.prefs.Surface == cur.val
@@ -390,7 +381,7 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 							Label(cur.name).Grow(1).Basis(0).Height(32).Radius(9).Gap(5).Center().Cursor(ui.CursorPointer)
 						bg, fg := p.controlFill, p.labelSec
 						if active {
-							bg, fg = p.accent, p.accentText
+							bg, fg = p.cta, p.ctaText
 						}
 						b.Background(b.AnimateColor("bg", bg, animColor)).Children(func() {
 							symbol(c, cur.icon, 11.5, fg)
@@ -402,7 +393,81 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 						})
 					}
 				})
-				label(c, "关闭顶部氛围光晕可获得更纯粹的极简留白界面。", 10.5, p.labelTert)
+				label(c, "分区底色让清理、应用、优化、分析、状态各有一种底色；统一底色则全部使用同一种中性色。", 10.5, p.labelTert)
+
+				// What moves on the ground, if anything.
+				label(c, "底色动态", 12.5, p.label).FontWeight(600).Margin(6, 0, 0, 0)
+				grounds := []struct {
+					val  settings.GroundMotion
+					name string
+				}{
+					{settings.GroundFlow, "流彩"},
+					{settings.GroundAurora, "极光"},
+					{settings.GroundWaves, "水波"},
+					{settings.GroundBokeh, "浮光"},
+					{settings.GroundGrid, "点阵"},
+					{settings.GroundStill, "纯色"},
+				}
+				for row := 0; row < len(grounds); row += 3 {
+					ui.Row(c).Gap(6).Children(func() {
+						for _, opt := range grounds[row : row+3] {
+							cur := opt
+							active := a.prefs.Ground == cur.val
+							b := ui.ButtonBase(c.Key("ground-"+string(cur.val))).
+								Label(cur.name+"底色").Grow(1).Basis(0).Height(32).Radius(9).Center().Cursor(ui.CursorPointer)
+							bg, fg := p.controlFill, p.labelSec
+							if active {
+								bg, fg = p.cta, p.ctaText
+							}
+							b.Background(b.AnimateColor("bg", bg, animColor)).Children(func() {
+								label(c, cur.name, 11.5, fg).FontWeight(580)
+							}).OnClick(func() {
+								a.updateSettings(func(s *settings.Settings) {
+									s.Ground = cur.val
+								})
+							})
+						}
+					})
+				}
+				label(c, "流彩是几片浅色缓慢游移，极光是顶部摇曳的光带，水波在底部起伏，浮光是上升的光斑，点阵是随波明暗的圆点；纯色则保持静止。", 10.5, p.labelTert)
+
+				// How the dots move, once the ground is a field of them.
+				if a.prefs.Ground == settings.GroundGrid {
+					label(c, "点阵样式", 12.5, p.label).FontWeight(600).Margin(6, 0, 0, 0)
+					dots := []struct {
+						val  settings.DotStyle
+						name string
+					}{
+						{settings.DotsSwell, "涌浪"},
+						{settings.DotsRipple, "涟漪"},
+						{settings.DotsMesh, "起伏"},
+						{settings.DotsTwinkle, "星点"},
+						{settings.DotsRain, "雨落"},
+						{settings.DotsPointer, "追光"},
+					}
+					for row := 0; row < len(dots); row += 3 {
+						ui.Row(c).Gap(6).Children(func() {
+							for _, opt := range dots[row : row+3] {
+								cur := opt
+								active := a.prefs.Dots == cur.val
+								b := ui.ButtonBase(c.Key("dots-"+string(cur.val))).
+									Label(cur.name+"点阵").Grow(1).Basis(0).Height(32).Radius(9).Center().Cursor(ui.CursorPointer)
+								bg, fg := p.controlFill, p.labelSec
+								if active {
+									bg, fg = p.cta, p.ctaText
+								}
+								b.Background(b.AnimateColor("bg", bg, animColor)).Children(func() {
+									label(c, cur.name, 11.5, fg).FontWeight(580)
+								}).OnClick(func() {
+									a.updateSettings(func(s *settings.Settings) {
+										s.Dots = cur.val
+									})
+								})
+							}
+						})
+					}
+					label(c, "涌浪是几道慢波穿过点阵，涟漪从中间一圈圈荡开，起伏让整片点阵像布面一样翻滚，星点逐个点亮，雨落沿列下坠，追光让指针附近的圆点亮起。", 10.5, p.labelTert)
+				}
 			})
 
 			// List Density
@@ -423,7 +488,7 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 							Label(cur.name).Grow(1).Basis(0).Height(32).Radius(9).Gap(5).Center().Cursor(ui.CursorPointer)
 						bg, fg := p.controlFill, p.labelSec
 						if active {
-							bg, fg = p.accent, p.accentText
+							bg, fg = p.cta, p.ctaText
 						}
 						b.Background(b.AnimateColor("bg", bg, animColor)).Children(func() {
 							symbol(c, cur.icon, 11.5, fg)
@@ -447,48 +512,33 @@ func (a *app) settingsThemeCard(c *ui.Context, p macPalette) {
 	})
 }
 
+// appearancePreviewThumb draws the shell in miniature in each mode's own palette:
+// the capsule, the ring and the pill. "Follow system" is split down the middle.
 func (a *app) appearancePreviewThumb(c *ui.Context, mode settings.AppearanceMode, p macPalette) {
-	lightBg := ui.Hex("#F3F5F9")
-	lightBar := ui.Hex("#FFFFFF")
-	darkBg := ui.Hex("#18191D")
-	darkBar := ui.Hex("#272A33")
-
-	ui.Row(c).FillWidth().Height(52).Radius(8).Clip().Border(1, p.separator).Children(func() {
-		switch mode {
-		case settings.AppearanceLight:
-			ui.Row(c).Fill().Background(lightBg).Padding(6).Gap(5).Children(func() {
-				ui.Box(c).Width(24).FillHeight().Radius(4).Background(lightBar).Border(1, ui.RGBA(15, 23, 42, 0.08))
-				ui.Column(c).Grow(1).FillHeight().Gap(4).Children(func() {
-					ui.Box(c).Height(8).WidthPercent(62).Radius(3).Background(p.accent.Alpha(0.85))
-					ui.Box(c).Height(6).FillWidth().Radius(2.5).Background(ui.RGBA(15, 23, 42, 0.12))
-					ui.Box(c).Height(6).WidthPercent(78).Radius(2.5).Background(ui.RGBA(15, 23, 42, 0.08))
-				})
-			})
-		case settings.AppearanceDark:
-			ui.Row(c).Fill().Background(darkBg).Padding(6).Gap(5).Children(func() {
-				ui.Box(c).Width(24).FillHeight().Radius(4).Background(darkBar).Border(1, ui.RGBA(255, 255, 255, 0.10))
-				ui.Column(c).Grow(1).FillHeight().Gap(4).Children(func() {
-					ui.Box(c).Height(8).WidthPercent(62).Radius(3).Background(p.accent.Alpha(0.9))
-					ui.Box(c).Height(6).FillWidth().Radius(2.5).Background(ui.RGBA(255, 255, 255, 0.16))
-					ui.Box(c).Height(6).WidthPercent(78).Radius(2.5).Background(ui.RGBA(255, 255, 255, 0.09))
-				})
-			})
-		default:
-			// Split Light / Dark preview for System
-			ui.Row(c).Grow(1).Basis(0).FillHeight().Background(lightBg).Padding(6, 3, 6, 6).Gap(4).Children(func() {
-				ui.Box(c).Width(18).FillHeight().Radius(3).Background(lightBar).Border(1, ui.RGBA(15, 23, 42, 0.08))
-				ui.Column(c).Grow(1).FillHeight().Gap(4).Children(func() {
-					ui.Box(c).Height(7).FillWidth().Radius(2.5).Background(p.accent.Alpha(0.85))
-					ui.Box(c).Height(5).FillWidth().Radius(2).Background(ui.RGBA(15, 23, 42, 0.12))
-				})
-			})
-			ui.Row(c).Grow(1).Basis(0).FillHeight().Background(darkBg).Padding(6, 6, 6, 4).Gap(4).Children(func() {
-				ui.Column(c).Grow(1).FillHeight().Gap(4).Children(func() {
-					ui.Box(c).Height(7).FillWidth().Radius(2.5).Background(p.accent.Alpha(0.9))
-					ui.Box(c).Height(5).FillWidth().Radius(2).Background(ui.RGBA(255, 255, 255, 0.16))
-					ui.Box(c).Height(5).WidthPercent(70).Radius(2).Background(ui.RGBA(255, 255, 255, 0.09))
-				})
-			})
-		}
-	})
+	light, dark := paletteFor(false, a.prefs.Accent), paletteFor(true, a.prefs.Accent)
+	draw := func(pt *ui.Painter, r ui.Rect, q macPalette) {
+		cx := r.X + r.W/2
+		pt.Fill(r, q.canvas, 0)
+		pt.Fill(ui.Rect{X: cx - 18, Y: r.Y + 6, W: 36, H: 5}, q.label.Alpha(0.14), 2.5)
+		cy := r.Y + 28
+		circle := func() *ui.Path { return (&ui.Path{}).Circle(cx, cy, 9) }
+		pt.StrokePath(circle(), 2, q.label.Alpha(0.16))
+		pt.Transform(ui.Rotation(-90), cx, cy, func() {
+			pt.StrokePath(circle().Trim(0, 0.34).Cap(ui.ButtCap), 2, q.accent)
+		})
+		pt.Fill(ui.Rect{X: cx - 11, Y: r.Y + 45, W: 22, H: 5}, q.cta, 2.5)
+	}
+	ui.Box(c).FillWidth().Height(56).Radius(8).Clip().Border(1, p.separator).
+		Draw(func(pt *ui.Painter, r ui.Rect) {
+			switch mode {
+			case settings.AppearanceLight:
+				draw(pt, r, light)
+			case settings.AppearanceDark:
+				draw(pt, r, dark)
+			default:
+				half := r.W / 2
+				pt.Clip(ui.Rect{X: r.X, Y: r.Y, W: half, H: r.H}, 0, func() { draw(pt, r, light) })
+				pt.Clip(ui.Rect{X: r.X + half, Y: r.Y, W: r.W - half, H: r.H}, 0, func() { draw(pt, r, dark) })
+			}
+		})
 }

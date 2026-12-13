@@ -68,7 +68,12 @@ func TestFullWorkflowAndNavigation(t *testing.T) {
 		}
 	}
 
-	// Verify keyboard shortcuts & sidebar navigation across all Mole modules
+	// Navigate through the title-bar capsule, the settings button and the page tabs.
+	tt.Frame()
+	click("偏好设置")
+	if a.page != settingsPage {
+		t.Fatalf("page %d, want settingsPage", a.page)
+	}
 	click("规则与白名单")
 	if a.page != rulesPage {
 		t.Fatalf("page %d, want rulesPage", a.page)
@@ -77,11 +82,22 @@ func TestFullWorkflowAndNavigation(t *testing.T) {
 	if a.page != historyPage {
 		t.Fatalf("page %d, want historyPage", a.page)
 	}
-	click("深度清理")
+	click("清理")
+	if a.page != cleanPage {
+		t.Fatalf("page %d, want cleanPage", a.page)
+	}
 	click("开始深度扫描")
 	wait()
 	if !a.scanned {
 		t.Fatal("expected scanned=true")
+	}
+	// The scan ends on the finding; the list opens from there.
+	if tt.HasText("按大小") {
+		t.Fatal("the summary should come before the list and its tools")
+	}
+	click("查看结果")
+	if !a.cleanReview {
+		t.Fatal("expected the results list after 查看结果")
 	}
 	click("按大小")
 	if a.sortMode != sortByDate {
@@ -118,61 +134,65 @@ func TestFullWorkflowAndNavigation(t *testing.T) {
 	if _, err := os.Stat(p); !os.IsNotExist(err) {
 		t.Fatal("expected permanent deletion of confirmed clean item")
 	}
+	// The page reports the clean itself, in place of the list and its toast.
+	tt.Frame()
+	if !a.cleanDone.show || !tt.HasText("清理完成") || !tt.HasText("已释放") {
+		t.Fatalf("expected the clean-complete hero, texts: %v", tt.Texts())
+	}
+	if tt.HasText("按大小") {
+		t.Fatal("the clean-complete hero should replace the list and its tools")
+	}
+	doneName := "完成清理"
+	if n, _, _, _ := a.cleanTotals(); n > 0 {
+		doneName = "查看剩余项目"
+	}
+	click(doneName)
+	if a.cleanDone.show {
+		t.Fatal("the hero's pill should dismiss the clean-complete state")
+	}
 
-	// Verify shortcuts to all major Mole modules
+	// ⌘1–⌘5 open the five sections; a section reopens on the page last used there.
 	tt.Key(ui.Cmd, ui.Key2)
 	if a.page != uninstallPage {
 		t.Fatalf("Cmd+2 want uninstallPage, got %d", a.page)
 	}
+	click("启动项管理")
+	if a.page != startupPage {
+		t.Fatalf("want startupPage, got %d", a.page)
+	}
+	wait()
+	if !a.startupScanned {
+		t.Fatal("expected lazy startup scan when opening startup items")
+	}
 	tt.Key(ui.Cmd, ui.Key3)
-	if a.page != purgePage {
-		t.Fatalf("Cmd+3 want purgePage, got %d", a.page)
+	if a.page != optimizePage {
+		t.Fatalf("Cmd+3 want optimizePage, got %d", a.page)
 	}
+	wait()
 	tt.Key(ui.Cmd, ui.Key4)
-	if a.page != installerPage {
-		t.Fatalf("Cmd+4 want installerPage, got %d", a.page)
-	}
-	tt.Key(ui.Cmd, ui.Key5)
 	if a.page != analyzePage {
-		t.Fatalf("Cmd+5 want analyzePage, got %d", a.page)
+		t.Fatalf("Cmd+4 want analyzePage, got %d", a.page)
 	}
 	if a.job == jobAnalyzeScan {
 		a.cancelJob()
 		wait()
 	}
-	tt.Key(ui.Cmd, ui.Key7)
-	if a.page != slimPage {
-		t.Fatalf("Cmd+7 want slimPage, got %d", a.page)
+	tt.Key(ui.Cmd, ui.Key5)
+	if a.page != statusPage {
+		t.Fatalf("Cmd+5 want statusPage, got %d", a.page)
 	}
-	tt.Key(ui.Cmd, ui.Key0)
+	tt.Key(ui.Cmd, ui.Key2)
 	if a.page != startupPage {
-		t.Fatalf("Cmd+0 want startupPage, got %d", a.page)
+		t.Fatalf("Cmd+2 should reopen the section's last page, got %d", a.page)
 	}
-	wait()
-	if !a.startupScanned {
-		t.Fatal("expected lazy startup scan on Cmd+0")
+	tt.Key(ui.Cmd, ui.Key1)
+	click("构建产物")
+	if a.page != purgePage {
+		t.Fatalf("want purgePage, got %d", a.page)
 	}
-
-	// Sidebar collapse / expand button + shortcuts
-	click("收起侧边栏")
-	if !a.sidebarCollapsed {
-		t.Fatal("sidebar did not collapse on button click")
-	}
-	tt.Advance(500 * time.Millisecond)
-	tt.Frame()
-	click("展开侧边栏")
-	if a.sidebarCollapsed {
-		t.Fatal("sidebar did not expand on button click")
-	}
-	tt.Advance(500 * time.Millisecond)
-	tt.Frame()
-	tt.Key(ui.Cmd|ui.Alt, ui.KeyS)
-	if !a.sidebarCollapsed {
-		t.Fatal("Option+Cmd+S did not collapse sidebar")
-	}
-	tt.Key(ui.Cmd, ui.KeyBackslash)
-	if a.sidebarCollapsed {
-		t.Fatal("Cmd+\\ did not expand sidebar")
+	click("安装包清理")
+	if a.page != installerPage {
+		t.Fatalf("want installerPage, got %d", a.page)
 	}
 
 	reopened := newApp(home, nil)
@@ -196,8 +216,47 @@ func TestFullWorkflowAndNavigation(t *testing.T) {
 	a.settingsScroll.Y = 340
 	tt.Frame()
 	click("深色模式")
-	click("紫罗兰")
-	click("纯净留白")
+	click("藕紫")
+	click("统一底色")
+	// The ground is a field of dots rolling like cloth by default, and its dot
+	// styles are offered only while it is one.
+	if a.prefs.Ground != settings.GroundGrid || a.prefs.Dots != settings.DotsMesh {
+		t.Fatalf("default ground %q / %q, want the rolling dots", a.prefs.Ground, a.prefs.Dots)
+	}
+	for _, g := range []struct {
+		name string
+		want settings.GroundMotion
+	}{
+		{"纯色底色", settings.GroundStill}, {"极光底色", settings.GroundAurora}, {"水波底色", settings.GroundWaves},
+		{"浮光底色", settings.GroundBokeh}, {"流彩底色", settings.GroundFlow},
+	} {
+		click(g.name)
+		if a.prefs.Ground != g.want {
+			t.Fatalf("after %s ground is %q, want %q", g.name, a.prefs.Ground, g.want)
+		}
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+	}
+	if tt.HasText("点阵样式") {
+		t.Fatal("dot styles should stay hidden for other grounds")
+	}
+	click("点阵底色")
+	a.settingsScroll.Y = 520
+	tt.Frame()
+	for _, d := range []struct {
+		name string
+		want settings.DotStyle
+	}{
+		{"涌浪点阵", settings.DotsSwell}, {"涟漪点阵", settings.DotsRipple}, {"星点点阵", settings.DotsTwinkle},
+		{"雨落点阵", settings.DotsRain}, {"追光点阵", settings.DotsPointer}, {"起伏点阵", settings.DotsMesh},
+	} {
+		click(d.name)
+		if a.prefs.Dots != d.want {
+			t.Fatalf("after %s dots are %q, want %q", d.name, a.prefs.Dots, d.want)
+		}
+		tt.Advance(200 * time.Millisecond)
+		tt.Frame()
+	}
 	click("紧凑高效")
 	reloaded := newApp(home, nil)
 	if reloaded.prefs.Appearance != settings.AppearanceDark ||
@@ -205,28 +264,6 @@ func TestFullWorkflowAndNavigation(t *testing.T) {
 		reloaded.prefs.Surface != settings.SurfaceMinimal ||
 		reloaded.prefs.Density != settings.DensityCompact {
 		t.Fatalf("settings not persisted: got %+v", reloaded.prefs)
-	}
-}
-
-func TestSidebarConcentricRadius(t *testing.T) {
-	a := newApp(t.TempDir(), nil)
-	if got := a.sidebarRadius(); got != 10 {
-		t.Fatalf("nil windowRadius: got %v, want 10", got)
-	}
-	cases := []struct {
-		win  float64
-		want float32
-	}{
-		{26, 20}, // macOS 26 26pt corner: 26 - 6
-		{16, 10}, // macOS 27 16pt corner: 16 - 6
-		{10, 6},  // older macOS clamped minimum
-		{0, 10},  // full screen
-	}
-	for _, tc := range cases {
-		a.windowRadius = func() float64 { return tc.win }
-		if got := a.sidebarRadius(); got != tc.want {
-			t.Fatalf("winRadius %v: got %v, want %v", tc.win, got, tc.want)
-		}
 	}
 }
 
@@ -306,21 +343,38 @@ func TestRenderAllModuleSnapshots(t *testing.T) {
 	a.analyzeCurPath = analyzer.FullDiskRootPath
 	a.analyzeReport = analyzer.Report{
 		RootPath:   analyzer.FullDiskRootPath,
-		TotalBytes: 309_100_000_000,
+		TotalBytes: 342_100_000_000,
 		TotalFiles: 318210,
 		DiskTotal:  494_400_000_000,
-		DiskFree:   184_000_000_000,
+		DiskFree:   152_300_000_000,
 		FullDisk:   true,
 		Root: &analyzer.Node{
-			Name: "Macintosh HD", Path: analyzer.FullDiskRootPath, IsDir: true, Bytes: 309_100_000_000,
+			Name: "Macintosh HD", Path: analyzer.FullDiskRootPath, IsDir: true, Bytes: 342_100_000_000,
 			Children: []*analyzer.Node{
-				{Name: "Library", Path: filepath.Join(home, "Library"), IsDir: true, Bytes: 98_400_000_000, Children: []*analyzer.Node{{Name: "Caches", Path: filepath.Join(home, "Library/Caches"), IsDir: true, Bytes: 34_200_000_000}}},
+				{Name: "Library", Path: filepath.Join(home, "Library"), IsDir: true, Bytes: 98_400_000_000, Children: []*analyzer.Node{
+					{Name: "Caches", Path: filepath.Join(home, "Library/Caches"), IsDir: true, Bytes: 34_200_000_000},
+					{Name: "Group Containers", Path: filepath.Join(home, "Library/Group Containers"), IsDir: true, Bytes: 21_600_000_000},
+					{Name: "Developer", Path: filepath.Join(home, "Library/Developer"), IsDir: true, Bytes: 17_900_000_000},
+					{Name: "Application Support", Path: filepath.Join(home, "Library/Application Support"), IsDir: true, Bytes: 14_300_000_000},
+					{Name: "Containers", Path: filepath.Join(home, "Library/Containers"), IsDir: true, Bytes: 6_800_000_000},
+					{Name: "Mail", Path: filepath.Join(home, "Library/Mail"), IsDir: true, Bytes: 2_100_000_000},
+					{Name: "Logs", Path: filepath.Join(home, "Library/Logs"), IsDir: true, Bytes: 900_000_000},
+					{Name: "Fonts", Path: filepath.Join(home, "Library/Fonts"), IsDir: true, Bytes: 400_000_000},
+					{Name: "Preferences", Path: filepath.Join(home, "Library/Preferences"), IsDir: true, Bytes: 200_000_000},
+				}},
 				{Name: "workspace", Path: filepath.Join(home, "workspace"), IsDir: true, Bytes: 62_800_000_000},
 				{Name: "应用程序", Path: "/Applications", IsDir: true, Bytes: 54_200_000_000},
 				{Name: "Homebrew", Path: "/opt/homebrew", IsDir: true, Bytes: 39_500_000_000},
 				{Name: "Downloads", Path: filepath.Join(home, "Downloads"), IsDir: true, Bytes: 18_400_000_000},
-				{Name: "Movies", Path: filepath.Join(home, "Movies"), IsDir: true, Bytes: 9_100_000_000},
 				{Name: "系统数据", Path: analyzer.SystemDataPath, IsDir: false, Bytes: 26_700_000_000, ReadOnly: true},
+				{Name: ".ollama", Path: filepath.Join(home, ".ollama"), IsDir: true, Bytes: 21_400_000_000},
+				{Name: "Movies", Path: filepath.Join(home, "Movies"), IsDir: true, Bytes: 9_100_000_000},
+				{Name: "Documents", Path: filepath.Join(home, "Documents"), IsDir: true, Bytes: 5_200_000_000},
+				{Name: "Pictures", Path: filepath.Join(home, "Pictures"), IsDir: true, Bytes: 3_300_000_000},
+				{Name: "private", Path: "/private", IsDir: true, Bytes: 1_400_000_000},
+				{Name: "Desktop", Path: filepath.Join(home, "Desktop"), IsDir: true, Bytes: 900_000_000},
+				{Name: "Music", Path: filepath.Join(home, "Music"), IsDir: true, Bytes: 500_000_000},
+				{Name: "usr", Path: "/usr", IsDir: true, Bytes: 300_000_000},
 			},
 		},
 		LargeFiles: []analyzer.LargeFile{
@@ -427,10 +481,19 @@ func TestRenderAllModuleSnapshots(t *testing.T) {
 	}
 
 	a.page = cleanPage
-	save("01-clean-light.png")
-
+	save("01-clean-found-light.png")
 	tt.SetDark(true)
-	save("02-clean-dark.png")
+	save("01b-clean-found-dark.png")
+	tt.SetDark(false)
+
+	a.cleanReview = true
+	save("02-clean-list-light.png")
+	tt.SetDark(true)
+	save("02b-clean-list-dark.png")
+	a.page = uninstallPage
+	save("03b-uninstall-dark.png")
+	a.page = statusPage
+	save("07b-status-dark.png")
 	tt.SetDark(false)
 
 	a.page = uninstallPage
@@ -441,6 +504,33 @@ func TestRenderAllModuleSnapshots(t *testing.T) {
 
 	a.page = analyzePage
 	save("05-analyze-light.png")
+	tt.SetDark(true)
+	save("05b-analyze-dark.png")
+	tt.SetDark(false)
+	a.analyzeCurPath = filepath.Join(home, "Library")
+	save("05c-analyze-folder-light.png")
+	a.analyzeViewMode = analyzeViewList
+	save("05d-analyze-list-light.png")
+	a.analyzeViewMode = analyzeViewLarge
+	save("05e-analyze-large-light.png")
+	a.analyzeViewMode, a.analyzeCurPath = analyzeViewTreemap, analyzer.FullDiskRootPath
+	{
+		// The smallest window: the map folds more of its tail away to stay readable.
+		small := ui.NewTester(a.view, 820, 580)
+		small.SetScale(2)
+		small.Frame()
+		small.Advance(1200 * time.Millisecond)
+		small.Frame()
+		f, err := os.Create(filepath.Join(outDir, "05f-analyze-minimum-820x580.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := png.Encode(f, small.Image()); err != nil {
+			t.Fatal(err)
+		}
+		f.Close()
+		a.analyzeStageW, a.analyzeStageH = 0, 0
+	}
 
 	a.page = optimizePage
 	save("06-optimize-light.png")
@@ -464,13 +554,33 @@ func TestRenderAllModuleSnapshots(t *testing.T) {
 	save("08c-settings-dark-purple.png")
 	a.prefs = settings.Default()
 
+	// First screens: the hero before any scan, at rest and at work.
+	a.scanned = false
+	a.analyzeScanned = false
+	a.purgeScanned = false
 	a.page = cleanPage
-	a.sidebarCollapsed = true
-	save("09-clean-collapsed-light.png")
+	save("11-hero-clean-light.png")
 	tt.SetDark(true)
-	save("10-clean-collapsed-dark.png")
-	a.sidebarCollapsed = false
+	save("12-hero-clean-dark.png")
 	tt.SetDark(false)
+
+	a.job = jobCleanScan
+	a.jobLabel = "正在深度扫描…"
+	a.progressMax = cleaner.CategoryCount
+	a.progress.Store(4)
+	save("13-hero-scanning-light.png")
+	a.page = purgePage
+	save("14-hero-blocked-with-island.png")
+	a.job = jobIdle
+
+	a.prefs.Accent = settings.AccentRose
+	a.page = analyzePage
+	save("15-hero-analyze-rose.png")
+	a.prefs.Appearance = settings.AppearanceDark
+	a.prefs.Accent = settings.AccentTeal
+	a.page = purgePage
+	save("16-hero-purge-dark-teal.png")
+	a.prefs = settings.Default()
 }
 
 // TestInteractionGuards covers behaviours that protect the user from losing feedback,
@@ -512,7 +622,7 @@ func TestInteractionGuards(t *testing.T) {
 	if a.job != jobIdle {
 		t.Fatalf("Cmd+R on the history page started job %d", a.job)
 	}
-	tt.Key(ui.Cmd, ui.Key5)
+	tt.Key(ui.Cmd, ui.Key4)
 	if a.page != analyzePage || a.job != jobIdle || a.analyzeScanned {
 		t.Fatalf("opening the analyzer must not scan: page=%d job=%d", a.page, a.job)
 	}
@@ -640,4 +750,168 @@ func TestInteractionGuards(t *testing.T) {
 		t.Fatal("battery bar must be labelled as the battery")
 	}
 	snap("23-status-alerts.png")
+}
+
+// TestHero covers the first screen of a module: the pill is the one call to action,
+// and while its scan runs the same screen is the progress and the stop control.
+func TestHero(t *testing.T) {
+	a := newApp(t.TempDir(), func(string) error { return nil })
+	tt := ui.NewTester(a.view, 1100, 740)
+	tt.Frame()
+
+	if _, ok := tt.Find("开始深度扫描"); !ok {
+		t.Fatal("hero should offer the scan before any results exist")
+	}
+	if tt.HasText("重新扫描") {
+		t.Fatal("the sub bar must not offer a second scan control beside the hero's")
+	}
+
+	// A running hero scan: the hero reports it and stops it; no island, no second cancel.
+	stops := 0
+	a.job = jobCleanScan
+	a.jobLabel = "正在深度扫描…"
+	a.progressMax = cleaner.CategoryCount
+	a.progress.Store(2)
+	a.cancel = func() { stops++ }
+	tt.Frame()
+	if !tt.HasText("正在扫描 · " + cleaner.Categories[2].Name) {
+		t.Fatalf("hero should report scan progress, texts: %v", tt.Texts())
+	}
+	if tt.HasText("取消") {
+		t.Fatal("progress island should stay hidden while the hero reports its own scan")
+	}
+	if err := tt.Click("停止扫描"); err != nil {
+		t.Fatal(err)
+	}
+	if stops != 1 {
+		t.Fatalf("clicking the running hero should cancel once, got %d", stops)
+	}
+	tt.Key(0, ui.KeyEscape)
+	if stops != 2 {
+		t.Fatalf("Escape should stop a hero scan, got %d", stops)
+	}
+
+	// Another module's hero is blocked by that job and the island takes over reporting.
+	a.page = purgePage
+	tt.Frame()
+	if !tt.HasText("取消") {
+		t.Fatal("a job from another module should be reported by the progress island")
+	}
+	a.job = jobIdle
+
+	// Unmeasured jobs never claim a percentage.
+	a.job = jobAnalyzeScan
+	if _, _, known := a.jobProgress(); known {
+		t.Fatal("analyzer scan has no measurable total; progress must be indeterminate")
+	}
+	a.job = jobIdle
+}
+
+// TestShellFitsMinimumWindow keeps the title bar's three parts apart at the smallest
+// window: the wordmark, the capsule of sections and the settings button never overlap.
+func TestShellFitsMinimumWindow(t *testing.T) {
+	a := newApp(t.TempDir(), func(string) error { return nil })
+	a.scanned, a.cleanReview = true, true
+	a.groups[cleaner.Tools] = group{
+		files: []row{{Item: cleaner.Item{Path: "/tmp/x/cache.bin", Group: cleaner.Tools, Bytes: 1_000_000}}},
+		bytes: 1_000_000,
+	}
+	tt := ui.NewTester(a.view, 820, 580)
+	tt.Frame()
+	// The title bar carries no wordmark: the window is the app.
+	if tt.HasText("余白") {
+		t.Fatal("the title bar still shows the app's name")
+	}
+	first, ok := tt.Find("清理")
+	if !ok {
+		t.Fatal("section capsule not found")
+	}
+	last, ok := tt.Find("状态")
+	if !ok {
+		t.Fatal("last section not found")
+	}
+	gear, ok := tt.Find("偏好设置")
+	if !ok {
+		t.Fatal("settings button not found")
+	}
+	if first.X < 92 || last.X+last.W > gear.X {
+		t.Fatalf("title bar overlaps: sections %.0f–%.0f, window controls to 92, settings from %.0f",
+			first.X, last.X+last.W, gear.X)
+	}
+	// The sub bar's tools stay on screen beside the page tabs.
+	rescan, ok := tt.Find("重新扫描")
+	if !ok {
+		t.Fatal("rescan tool not found")
+	}
+	if rescan.X+rescan.W > 820 || rescan.X < 0 {
+		t.Fatalf("rescan tool off screen at %.0f–%.0f", rescan.X, rescan.X+rescan.W)
+	}
+	if out := os.Getenv("CLEARSPACE_SNAPSHOT_DIR"); out != "" {
+		tt.SetScale(2)
+		tt.Frame()
+		f, err := os.Create(filepath.Join(out, "17-minimum-window-820x580.png"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if err := png.Encode(f, tt.Image()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A result plays its arrival once: the figure counts up to the amount found,
+// a later visit shows it at rest, and a desktop asking for less motion never
+// sees it move.
+func TestHeroArrival(t *testing.T) {
+	seed := func() *app {
+		a := newApp(t.TempDir(), func(string) error { return nil })
+		a.total, a.free = 494_400_000_000, 143_500_000_000
+		a.scanned, a.heroFresh = true, true
+		a.groups[cleaner.Tools] = group{
+			files: []row{{Item: cleaner.Item{Path: "/tmp/x", Group: cleaner.Tools, Bytes: 4_854_000_000}}},
+			bytes: 4_854_000_000,
+		}
+		return a
+	}
+
+	// The ring's figure and its unit are the first two texts of the page; the page tab repeats the total.
+	figure := func(tt *ui.Tester) string { x := tt.Texts(); return x[0] + " " + x[1] }
+
+	a := seed()
+	tt := ui.NewTester(a.view, 1100, 740)
+	tt.Frame()
+	tt.Frame()
+	tt.Advance(60 * time.Millisecond)
+	tt.Frame()
+	if figure(tt) == "4.9 GB" {
+		t.Fatalf("a new result should count up, not start on its total: %v", tt.Texts())
+	}
+	if a.heroFresh {
+		t.Fatal("the hero should take the arrival once")
+	}
+	tt.Advance(3 * time.Second)
+	tt.Frame()
+	if figure(tt) != "4.9 GB" {
+		t.Fatalf("the count should end on the amount found: %v", tt.Texts())
+	}
+
+	// Leaving and coming back builds the hero again, at rest.
+	tt.Key(ui.Cmd, ui.Key5)
+	tt.Advance(time.Second)
+	tt.Frame()
+	tt.Key(ui.Cmd, ui.Key1)
+	tt.Frame()
+	tt.Frame()
+	if figure(tt) != "4.9 GB" {
+		t.Fatalf("a result already seen should not count again: %v", tt.Texts())
+	}
+
+	b := seed()
+	still := ui.NewTesterWith(b.view, 1100, 740, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+	still.Frame()
+	still.Frame()
+	if figure(still) != "4.9 GB" {
+		t.Fatalf("with reduced motion the figure should be there at once: %v", still.Texts())
+	}
 }

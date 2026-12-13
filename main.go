@@ -122,7 +122,7 @@ func main() {
 			Height:          720,
 			MinWidth:        820,
 			MinHeight:       580,
-			BackgroundColor: "light-dark(#f3f5f9, #18191d)",
+			BackgroundColor: "light-dark(#e8f7f1, #0b2b27)",
 			Content:         ui.View(a.view),
 		}
 		if isDarwin() {

@@ -14,13 +14,64 @@ import (
 
 func (a *app) cleanWorkspace(c *ui.Context, p macPalette) {
 	if !a.scanned {
-		emptyPane(c, "sparkles", "准备就绪 · 全量深度清理", "扫描应用缓存、浏览器、开发工具、日志诊断、"+trashName()+"与系统缓存（"+modKeyLabel()+"R）。", p, func() {
-			glassPillButton(c, "empty-scan", "开始深度扫描", "viewfinder", true, a.job != jobIdle, p, a.scanClean)
+		a.heroPane(c, p, hero{
+			key: "empty-scan", disk: true, title: "深度清理", cta: "扫描", name: "开始深度扫描",
+			body: "扫描应用缓存、浏览器、开发工具、日志诊断、" + trashName() + "与系统缓存，按保留天数筛出可以安全清理的文件。",
+			job:  jobCleanScan, start: a.scanClean,
 		})
 		return
 	}
 
 	totalCount, totalBytes, _, _ := a.cleanTotals()
+	// Take the flag once: only the hero built right after a result lands plays
+	// its arrival; coming back to the page later shows it at rest.
+	fresh := a.heroFresh
+	a.heroFresh = false
+	if d := a.cleanDone; d.show {
+		// The clean, reported by the ring: what was found leaves it, and the
+		// blank it leaves is the space given back.
+		where := "已移入" + trashName()
+		if d.permanent {
+			where = "已永久删除"
+		}
+		h := hero{
+			key: "clean-done", disk: true, title: "清理完成", cta: "完成", name: "完成清理",
+			bytes: d.bytes, unit: "已释放", fresh: fresh,
+			body:  fmt.Sprintf("%d 项%s", d.count, where),
+			start: func() { a.cleanDone = cleanDone{}; a.scanned = false },
+		}
+		if totalCount > 0 {
+			h.cta, h.name = "查看剩余", "查看剩余项目"
+			h.body += fmt.Sprintf("，还有 %d 项未清理", totalCount)
+			h.start = func() { a.cleanDone = cleanDone{}; a.cleanReview = true }
+		}
+		if a.total > 0 {
+			h.drain = max(float32(float64(d.bytes)/float64(a.total)), 0.0001)
+		}
+		a.heroPane(c, p, h)
+		return
+	}
+	if totalCount > 0 && !a.cleanReview {
+		// The finding, before the list: how much of the disk can come back.
+		cats := 0
+		for cat := range a.groups {
+			if len(a.groups[cat].files) > 0 {
+				cats++
+			}
+		}
+		h := hero{
+			key: "clean-found", disk: true, title: "扫描完成", cta: "查看结果", name: "查看结果",
+			figure: units.BytesSI(totalBytes), bytes: totalBytes, unit: "可释放", fresh: fresh,
+			body:   fmt.Sprintf("%d 项，分布在 %d 个分类", totalCount, cats),
+			link:   "重新扫描", linkFn: a.scanClean,
+			start: func() { a.cleanReview = true },
+		}
+		if a.total > 0 {
+			h.mark = float32(float64(totalBytes) / float64(a.total))
+		}
+		a.heroPane(c, p, h)
+		return
+	}
 	if totalCount == 0 {
 		cleanTitle := "你的 Mac 很整洁"
 		if isWindows() {
@@ -38,8 +89,16 @@ func (a *app) cleanWorkspace(c *ui.Context, p macPalette) {
 		}
 	}
 
-	ui.Column(c).Fill().Children(func() {
-		ui.Box(c).Height(56).Shrink(0)
+	_, _, pickedCount, pickedBytes := a.cleanTotals()
+
+	arrive(c, ui.Column(c.Key("clean-results"))).Fill().Children(func() {
+		ui.Box(c).Height(contentTop).Shrink(0)
+
+		// The finding, set large; the selection beside it in the small mono voice.
+		ui.Row(c.Key("clean-masthead")).Padding(2, 26, 14, 26).Gap(12).AlignItems(ui.Baseline).Shrink(0).Children(func() {
+			rollingFigure(c, "clean-total", units.BytesSI(totalBytes), 30, p.label)
+			monoLabel(c, fmt.Sprintf("可释放 · %d 项 · 已选 %d 项 %s · 保留近 %d 天", totalCount, pickedCount, units.BytesSI(pickedBytes), a.retentionDays), 11.5, p.labelTert)
+		})
 
 		// Category Filter Pills (All + 8 Mole Clean Categories)
 		ui.Row(c.Key("clean-cat-tabs")).Wrap().Padding(2, 18, 6, 18).Gap(6).AlignItems(ui.Center).Children(func() {
@@ -247,13 +306,13 @@ func (a *app) cleanWorkspace(c *ui.Context, p macPalette) {
 
 					if !f.IsSnapshot {
 						findBtn := ui.ButtonBase(c.Key("cfind-" + f.Path)).
-							Size(28, 28).Radius(7).Center().
+							Size(28, 28).Radius(14).Center().
 							Label("在" + fileManagerName() + "中显示 " + f.Path).Tooltip("在" + fileManagerName() + "中显示").
 							Cursor(ui.CursorPointer)
 						fHover := findBtn.Hovered()
 						findBtn.Background(findBtn.AnimateColor("bg", func() ui.Color {
 							if fHover {
-								return p.accentSoft
+								return p.label.Alpha(0.10)
 							}
 							if hovered {
 								return p.controlFill
@@ -289,8 +348,8 @@ func (a *app) cleanCatPill(c *ui.Context, cat int, name string, bytes int64, cou
 	bg := p.controlFill
 	fg := p.labelSec
 	if active {
-		bg = p.accent
-		fg = p.accentText
+		bg = p.cta
+		fg = p.ctaText
 	} else if btn.Hovered() {
 		bg = p.sidebarActive
 		fg = p.label
@@ -309,7 +368,7 @@ func (a *app) cleanCatPill(c *ui.Context, cat int, name string, bytes int64, cou
 			}
 			metaCol := p.labelTert
 			if active {
-				metaCol = p.accentText.Alpha(0.85)
+				metaCol = p.ctaText.Alpha(0.72)
 			}
 			numLabel(c, meta, 10.5, metaCol).FontWeight(540)
 		}

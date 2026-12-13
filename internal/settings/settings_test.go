@@ -18,6 +18,8 @@ func TestSettingsLoadSaveAndNormalize(t *testing.T) {
 		Appearance: AppearanceDark,
 		Accent:     AccentPurple,
 		Surface:    SurfaceMinimal,
+		Ground:     GroundStill,
+		Dots:       DotsRipple,
 		Density:    DensityCompact,
 	}
 	if err := Save(home, want); err != nil {
@@ -33,9 +35,19 @@ func TestSettingsLoadSaveAndNormalize(t *testing.T) {
 		Appearance: "neon",
 		Accent:     "rainbow",
 		Surface:    "glass99",
+		Ground:     "lava",
+		Dots:       "plaid",
 		Density:    "huge",
 	}
 	if bad.Normalize() != Default() {
 		t.Fatalf("expected bad values to normalize to default, got %+v", bad.Normalize())
+	}
+
+	// A file written before the ground could move has no such fields: it gets
+	// the default, a field of dots rolling like cloth.
+	old := want
+	old.Ground, old.Dots = "", ""
+	if got := old.Normalize(); got.Ground != GroundGrid || got.Dots != DotsMesh {
+		t.Fatalf("a missing ground should normalize to the rolling dots, got %q / %q", got.Ground, got.Dots)
 	}
 }

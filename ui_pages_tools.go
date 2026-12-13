@@ -19,8 +19,9 @@ func (a *app) uninstallWorkspace(c *ui.Context, p macPalette) {
 		if isWindows() {
 			desc = "读取 Windows 注册表已安装程序列表，调用官方卸载程序并定位 AppData / ProgramData / 开机启动项残留，默认保护个人数据。"
 		}
-		emptyPane(c, "app.badge.checkmark", "智能应用卸载", desc, p, func() {
-			glassPillButton(c, "empty-app-scan", "扫描已安装应用", "viewfinder", true, a.job != jobIdle, p, a.scanApps)
+		a.heroPane(c, p, hero{
+			key: "empty-app-scan", disk: true, title: "应用卸载", cta: "扫描", name: "扫描已安装应用",
+			body: desc, job: jobUninstallScan, start: a.scanApps,
 		})
 		return
 	}
@@ -41,7 +42,7 @@ func (a *app) uninstallWorkspace(c *ui.Context, p macPalette) {
 		}
 	}
 
-	ui.Row(c).Fill().Padding(60, 18, 86, 18).Gap(14).AlignItems(ui.Stretch).Children(func() {
+	arrive(c, ui.Row(c.Key("apps-results"))).Fill().Padding(contentTop, 18, 86, 18).Gap(14).AlignItems(ui.Stretch).Children(func() {
 		// Left list: installed applications
 		ui.Column(c).Width(316).Shrink(0).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Clip().Children(func() {
 			ui.Row(c).Height(34).Padding(0, 12).AlignItems(ui.Center).BorderWidth(0, 0, 1, 0).BorderColor(p.separator).Children(func() {
@@ -110,7 +111,7 @@ func (a *app) uninstallWorkspace(c *ui.Context, p macPalette) {
 						ui.Text(c, a.shortPath(ap.Path)).Font(monoFontName()).FontSize(10.5).TextColor(p.labelSec).SingleLine().TruncateMiddle()
 					})
 					if !strings.HasPrefix(ap.Path, "HKLM\\") && !strings.HasPrefix(ap.Path, "HKCU\\") {
-						openApp := ui.ButtonBase(c.Key("reveal-app")).Label("在" + fileManagerName() + "显示").Height(28).Padding(0, 10).Radius(7).Center().Cursor(ui.CursorPointer)
+						openApp := ui.ButtonBase(c.Key("reveal-app")).Label("在" + fileManagerName() + "显示").Height(28).Padding(0, 12).Radius(14).Center().Cursor(ui.CursorPointer)
 						openApp.Background(p.controlFill).Children(func() {
 							label(c, fileManagerName()+"显示", 11.5, p.labelSec).FontWeight(550)
 						}).OnClick(func() { mygo.Shell.ShowItemInFolder(ap.Path) })
@@ -211,8 +212,10 @@ func (a *app) uninstallWorkspace(c *ui.Context, p macPalette) {
 
 func (a *app) purgeWorkspace(c *ui.Context, p macPalette) {
 	if !a.purgeScanned {
-		emptyPane(c, "shippingbox", "项目构建产物清理", "扫描开发目录中的 node_modules、target、.build、dist、.venv、Pods 等可重建目录（7 天内活跃产物默认不勾选，自动保护 Git 仓库与密钥）。", p, func() {
-			glassPillButton(c, "empty-purge-scan", "扫描构建产物", "viewfinder", true, a.job != jobIdle, p, a.scanPurge)
+		a.heroPane(c, p, hero{
+			key: "empty-purge-scan", disk: true, title: "构建产物", cta: "扫描", name: "扫描构建产物",
+			body: "扫描开发目录中的 node_modules、target、.build、dist、.venv、Pods 等可重建目录。7 天内活跃的产物默认不勾选，Git 仓库与密钥自动受保护。",
+			job:  jobPurgeScan, start: a.scanPurge,
 		})
 		return
 	}
@@ -233,7 +236,19 @@ func (a *app) purgeWorkspace(c *ui.Context, p macPalette) {
 		}
 	}
 
-	ui.List(c.Key("purge-list"), &a.purgeList, len(visible)+1, func(rowIdx int) {
+	var allBytes, pickedBytes int64
+	pickedCount := 0
+	for _, it := range a.purgeItems {
+		allBytes += it.Bytes
+		if it.Selected {
+			pickedCount++
+			pickedBytes += it.Bytes
+		}
+	}
+	listMasthead(c, "purge", units.BytesSI(allBytes),
+		fmt.Sprintf("%d 个产物 · 已选 %d 个 %s", len(a.purgeItems), pickedCount, units.BytesSI(pickedBytes)), p)
+
+	arrive(c, ui.List(c.Key("purge-list"), &a.purgeList, len(visible)+1, func(rowIdx int) {
 		if rowIdx == 0 {
 			picked := 0
 			for _, idx := range visible {
@@ -314,10 +329,10 @@ func (a *app) purgeWorkspace(c *ui.Context, p macPalette) {
 				}
 				numLabel(c, ageStr, 11.5, p.labelSec).Width(84).TextAlign(ui.End)
 
-				fb := ui.ButtonBase(c.Key("pfind-"+it.Path)).Size(28, 28).Radius(7).Center().Tooltip("在" + fileManagerName() + "中显示").Cursor(ui.CursorPointer)
+				fb := ui.ButtonBase(c.Key("pfind-"+it.Path)).Size(28, 28).Radius(14).Center().Tooltip("在" + fileManagerName() + "中显示").Cursor(ui.CursorPointer)
 				fb.Background(func() ui.Color {
 					if fb.Hovered() {
-						return p.accentSoft
+						return p.label.Alpha(0.10)
 					}
 					return ui.Transparent
 				}()).Children(func() {
@@ -325,15 +340,17 @@ func (a *app) purgeWorkspace(c *ui.Context, p macPalette) {
 				}).OnClick(func() { mygo.Shell.ShowItemInFolder(it.Path) })
 			})
 		})
-	}).Fill().Padding(60, 0, 88, 0).ScrollbarInsets(58, 0, 16, 0)
+	})).Fill().Padding(contentTop+mastheadH, 0, 88, 0).ScrollbarInsets(contentTop+mastheadH-6, 0, 16, 0)
 }
 
 // --- 3. Installer Cleaner (mo installer) ---
 
 func (a *app) installerWorkspace(c *ui.Context, p macPalette) {
 	if !a.instScanned {
-		emptyPane(c, "opticaldiscdrive", "安装包清理", "扫描下载、桌面、文稿、iCloud、邮件与 Telegram 中的 .dmg、.pkg、.iso、.xip 及应用压缩安装包。", p, func() {
-			glassPillButton(c, "empty-inst-scan", "扫描安装包", "viewfinder", true, a.job != jobIdle, p, a.scanInstallers)
+		a.heroPane(c, p, hero{
+			key: "empty-inst-scan", disk: true, title: "安装包清理", cta: "扫描", name: "扫描安装包",
+			body: "扫描下载、桌面、文稿、iCloud、邮件与 Telegram 中的 .dmg、.pkg、.iso、.xip 及应用压缩安装包。",
+			job:  jobInstallerScan, start: a.scanInstallers,
 		})
 		return
 	}
@@ -354,7 +371,19 @@ func (a *app) installerWorkspace(c *ui.Context, p macPalette) {
 		}
 	}
 
-	ui.List(c.Key("inst-list"), &a.instList, len(visible)+1, func(rowIdx int) {
+	var allBytes, pickedBytes int64
+	pickedCount := 0
+	for _, it := range a.instItems {
+		allBytes += it.Bytes
+		if it.Selected {
+			pickedCount++
+			pickedBytes += it.Bytes
+		}
+	}
+	listMasthead(c, "inst", units.BytesSI(allBytes),
+		fmt.Sprintf("%d 个安装包 · 已选 %d 个 %s", len(a.instItems), pickedCount, units.BytesSI(pickedBytes)), p)
+
+	arrive(c, ui.List(c.Key("inst-list"), &a.instList, len(visible)+1, func(rowIdx int) {
 		if rowIdx == 0 {
 			picked := 0
 			for _, idx := range visible {
@@ -427,10 +456,10 @@ func (a *app) installerWorkspace(c *ui.Context, p macPalette) {
 
 				numLabel(c, it.Modified.Format("2006-01-02"), 11.5, p.labelSec).Width(84).TextAlign(ui.End)
 
-				fb := ui.ButtonBase(c.Key("ifind-"+it.Path)).Size(28, 28).Radius(7).Center().Tooltip("在" + fileManagerName() + "中显示").Cursor(ui.CursorPointer)
+				fb := ui.ButtonBase(c.Key("ifind-"+it.Path)).Size(28, 28).Radius(14).Center().Tooltip("在" + fileManagerName() + "中显示").Cursor(ui.CursorPointer)
 				fb.Background(func() ui.Color {
 					if fb.Hovered() {
-						return p.accentSoft
+						return p.label.Alpha(0.10)
 					}
 					return ui.Transparent
 				}()).Children(func() {
@@ -438,5 +467,5 @@ func (a *app) installerWorkspace(c *ui.Context, p macPalette) {
 				}).OnClick(func() { mygo.Shell.ShowItemInFolder(it.Path) })
 			})
 		})
-	}).Fill().Padding(60, 0, 88, 0).ScrollbarInsets(58, 0, 16, 0)
+	})).Fill().Padding(contentTop+mastheadH, 0, 88, 0).ScrollbarInsets(contentTop+mastheadH-6, 0, 16, 0)
 }

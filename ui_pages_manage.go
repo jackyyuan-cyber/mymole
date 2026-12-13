@@ -20,17 +20,17 @@ import (
 // --- 8. Rules & Visual Whitelist Editor (~/.config/mole/whitelist & purge_paths) ---
 
 func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
-	ui.Scroll(c.Key("rules")).Fill().Padding(62, 22, 48, 22).ScrollbarInsets(58, 0, 12, 0).Children(func() {
+	ui.Scroll(c.Key("rules")).Fill().Padding(contentTop, 22, 48, 22).ScrollbarInsets(contentTop-6, 0, 12, 0).Children(func() {
 		ui.Column(c).Gap(16).Children(func() {
 			// 1. Clean Scope & Retention Settings Card
 			ui.Column(c).Padding(14, 16).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Gap(10).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					symbol(c, "slider.horizontal.3", 15, p.accent)
-					label(c, "深度清理策略", 13.5, p.label).FontWeight(620)
+					symbol(c, "slider.horizontal.3", 15, p.labelSec)
+					titleLabel(c, "深度清理策略", 15, p.label)
 					ui.Spacer(c)
-					openBtn := ui.ButtonBase(c.Key("open-mole-dir")).Label("打开 ~/.config/mole").Height(26).Padding(0, 10).Radius(7).Center().Cursor(ui.CursorPointer)
+					openBtn := ui.ButtonBase(c.Key("open-mole-dir")).Label("打开 ~/.config/mole").Height(26).Padding(0, 10).Radius(13).Center().Cursor(ui.CursorPointer)
 					openBtn.Background(p.controlFill).Children(func() {
-						label(c, "打开配置目录", 11.5, p.accent).FontWeight(560)
+						label(c, "打开配置目录", 11.5, p.label).FontWeight(560)
 					}).OnClick(func() {
 						dir := whitelist.ConfigDir(a.home)
 						_ = os.MkdirAll(dir, 0700)
@@ -50,8 +50,8 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 						bg := p.controlFill
 						fg := p.labelSec
 						if active {
-							bg = p.accent
-							fg = p.accentText
+							bg = p.cta
+							fg = p.ctaText
 						}
 						b.Background(bg).Children(func() {
 							label(c, opt.name, 11.5, fg).FontWeight(560)
@@ -80,7 +80,7 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 			// 1b. Terminal sudo Touch ID Toggle (macOS only)
 			if isDarwin() {
 				ui.Row(c).Padding(13, 16).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Gap(12).AlignItems(ui.Center).Children(func() {
-					symbol(c, "touchid", 18, p.accent)
+					symbol(c, "touchid", 18, p.labelSec)
 					ui.Column(c).Grow(1).MinWidth(0).Gap(2).Children(func() {
 						ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
 							label(c, "终端 sudo Touch ID 认证（mo touchid）", 13, p.label).FontWeight(620)
@@ -96,8 +96,8 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 					if a.touchIDEnabled {
 						tidLabel = "关闭 Touch ID"
 					}
-					tidBtn := ui.ButtonBase(c.Key("toggle-touchid")).Label(tidLabel).Height(30).Padding(0, 12).Radius(8).Center().Disabled(a.job != jobIdle).Cursor(ui.CursorPointer)
-					tidBtn.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
+					tidBtn := ui.ButtonBase(c.Key("toggle-touchid")).Label(tidLabel).Height(30).Padding(0, 12).Radius(15).Center().Disabled(a.job != jobIdle).Cursor(ui.CursorPointer)
+					tidBtn.Background(p.controlFill).Children(func() {
 						label(c, tidLabel, 11.5, p.label).FontWeight(560)
 					}).OnClick(a.toggleTouchID)
 				})
@@ -106,8 +106,8 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 			// 2. Visual Mole Whitelist Editor (~/.config/mole/whitelist)
 			ui.Column(c).Padding(14, 16).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Gap(10).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					symbol(c, "checkmark.shield.fill", 15, p.accent)
-					label(c, "Mole 保护白名单（~/.config/mole/whitelist）", 13.5, p.label).FontWeight(620)
+					symbol(c, "checkmark.shield.fill", 15, p.labelSec)
+					titleLabel(c, "Mole 保护白名单（~/.config/mole/whitelist）", 15, p.label)
 				})
 				label(c, "与 Mole CLI 完全实时互通：勾选下方预设或手动添加路径/通配符后立即生效，所有清理模块都会跳过受保护路径。", 11.5, p.labelSec)
 
@@ -136,14 +136,14 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 
 				// Add custom whitelist path
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Margin(4, 0, 0, 0).Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(8).Background(p.controlFill).Border(1, p.controlBorder).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(16).Background(p.controlFill).AlignItems(ui.Center).Children(func() {
 						ui.TextInputBase(c.Key("wl-input"), &a.whitelistInput).
 							Placeholder("输入自定义保护路径或通配符，例如 ~/Library/Caches/my-app*").
 							PlaceholderColor(p.labelTert).FontSize(12).TextColor(p.label).Grow(1).MinWidth(0)
 					})
-					addBtn := ui.ButtonBase(c.Key("wl-add")).Label("添加保护").Height(32).Padding(0, 12).Radius(8).Center().Cursor(ui.CursorPointer)
-					addBtn.Background(p.accent).Children(func() {
-						label(c, "添加保护", 12, p.accentText).FontWeight(580)
+					addBtn := ui.ButtonBase(c.Key("wl-add")).Label("添加保护").Height(32).Padding(0, 14).Radius(16).Center().Cursor(ui.CursorPointer)
+					addBtn.Background(p.cta).Children(func() {
+						label(c, "添加保护", 12, p.ctaText).FontWeight(580)
 					}).OnClick(func() {
 						if err := whitelist.AddEntry(a.home, a.whitelistInput); err != nil {
 							a.showError("添加白名单失败："+err.Error(), 3000*time.Millisecond)
@@ -160,10 +160,10 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 					ui.Row(c).Wrap().Gap(6).Margin(2, 0, 0, 0).Children(func() {
 						for _, entry := range a.whitelistSet.Entries() {
 							ent := entry
-							ui.Row(c.Key("wle-"+ent)).Padding(4, 8).Radius(7).Background(p.accentSoft).Gap(6).AlignItems(ui.Center).Children(func() {
-								ui.Text(c, ent).Font(monoFontName()).FontSize(10.5).TextColor(p.accent).SingleLine()
+							ui.Row(c.Key("wle-"+ent)).Padding(4, 8).Radius(7).Background(p.controlFill).Gap(6).AlignItems(ui.Center).Children(func() {
+								ui.Text(c, ent).Font(monoFontName()).FontSize(10.5).TextColor(p.label).SingleLine()
 								rm := ui.ButtonBase(c.Key("wlrm-"+ent)).Label("移除 "+ent).Size(16, 16).Radius(8).Center().Cursor(ui.CursorPointer)
-								rm.Children(func() { symbol(c, "xmark", 9.5, p.accent) }).OnClick(func() {
+								rm.Children(func() { symbol(c, "xmark", 9.5, p.labelSec) }).OnClick(func() {
 									if err := whitelist.RemoveEntry(a.home, ent); err == nil {
 										a.reloadConfig()
 									}
@@ -177,13 +177,13 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 			// 3. Purge Scan Roots (~/.config/mole/purge_paths)
 			ui.Column(c).Padding(14, 16).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Gap(10).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					symbol(c, "shippingbox", 15, p.accent)
-					label(c, "构建产物扫描根目录（~/.config/mole/purge_paths）", 13.5, p.label).FontWeight(620)
+					symbol(c, "shippingbox", 15, p.labelSec)
+					titleLabel(c, "构建产物扫描根目录（~/.config/mole/purge_paths）", 15, p.label)
 				})
 				ui.Row(c).Wrap().Gap(6).Children(func() {
 					for _, dir := range a.customPurgeRoots {
 						d := dir
-						ui.Row(c.Key("pr-"+d)).Padding(5, 9).Radius(7).Background(p.controlFill).Border(1, p.separator).Gap(6).AlignItems(ui.Center).Children(func() {
+						ui.Row(c.Key("pr-"+d)).Padding(5, 9).Radius(7).Background(p.controlFill).Gap(6).AlignItems(ui.Center).Children(func() {
 							ui.Text(c, a.shortPath(d)).Font(monoFontName()).FontSize(10.5).TextColor(p.labelSec).SingleLine()
 							rm := ui.ButtonBase(c.Key("pr-rm-"+d)).Label("移除目录").Size(16, 16).Radius(8).Center().Cursor(ui.CursorPointer)
 							rm.Children(func() { symbol(c, "xmark", 9.5, p.labelTert) }).OnClick(func() {
@@ -196,13 +196,13 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 					}
 				})
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(8).Background(p.controlFill).Border(1, p.controlBorder).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(16).Background(p.controlFill).AlignItems(ui.Center).Children(func() {
 						ui.TextInputBase(c.Key("purge-path-in"), &a.purgePathInput).
 							Placeholder("添加项目目录，例如 ~/workspace").
 							PlaceholderColor(p.labelTert).FontSize(12).TextColor(p.label).Grow(1).MinWidth(0)
 					})
-					addP := ui.ButtonBase(c.Key("purge-path-add")).Label("添加目录").Height(32).Padding(0, 12).Radius(8).Center().Cursor(ui.CursorPointer)
-					addP.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
+					addP := ui.ButtonBase(c.Key("purge-path-add")).Label("添加目录").Height(32).Padding(0, 12).Radius(16).Center().Cursor(ui.CursorPointer)
+					addP.Background(p.controlFill).Children(func() {
 						label(c, "添加目录", 12, p.label).FontWeight(560)
 					}).OnClick(func() {
 						pstr := strings.TrimSpace(a.purgePathInput)
@@ -227,8 +227,8 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 			// 3b. Optimize Whitelist (~/.config/mole/optimize_whitelist)
 			ui.Column(c).Padding(14, 16).Radius(13).Background(p.sidebarFill).Border(1, p.separator).Gap(10).Children(func() {
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					symbol(c, "bolt.shield", 15, p.accent)
-					label(c, "系统优化排除项（~/.config/mole/optimize_whitelist）", 13.5, p.label).FontWeight(620)
+					symbol(c, "bolt.shield", 15, p.labelSec)
+					titleLabel(c, "系统优化排除项（~/.config/mole/optimize_whitelist）", 15, p.label)
 				})
 				label(c, "勾选不需要自动执行的维护任务，或添加需长期保持挂载、不自动推出的卷路径（如 /Volumes/Backup）。", 11.5, p.labelSec)
 
@@ -240,7 +240,7 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 					for _, tm := range optimizer.AllTaskMetas {
 						meta := tm
 						excluded := optSet[meta.ID]
-						btn := ui.ButtonBase(c.Key("optwl-"+meta.ID)).Label(meta.Name).Height(28).Padding(0, 10).Radius(8).Gap(5).Center().Cursor(ui.CursorPointer)
+						btn := ui.ButtonBase(c.Key("optwl-"+meta.ID)).Label(meta.Name).Height(28).Padding(0, 10).Radius(14).Gap(5).Center().Cursor(ui.CursorPointer)
 						bg := p.controlFill
 						fg := p.labelSec
 						if excluded {
@@ -269,13 +269,13 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 				})
 
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					ui.Row(c).Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(8).Background(p.controlFill).Border(1, p.controlBorder).AlignItems(ui.Center).Children(func() {
+					ui.Row(c).Grow(1).MinWidth(0).Height(32).Padding(0, 10).Radius(16).Background(p.controlFill).AlignItems(ui.Center).Children(func() {
 						ui.TextInputBase(c.Key("opt-wl-in"), &a.optWLInput).
 							Placeholder("添加排除的挂载卷路径，例如 /Volumes/WorkDisk").
 							PlaceholderColor(p.labelTert).FontSize(12).TextColor(p.label).Grow(1).MinWidth(0)
 					})
-					addO := ui.ButtonBase(c.Key("opt-wl-add")).Label("添加排除").Height(32).Padding(0, 12).Radius(8).Center().Cursor(ui.CursorPointer)
-					addO.Background(p.controlFill).Border(1, p.controlBorder).Children(func() {
+					addO := ui.ButtonBase(c.Key("opt-wl-add")).Label("添加排除").Height(32).Padding(0, 12).Radius(16).Center().Cursor(ui.CursorPointer)
+					addO.Background(p.controlFill).Children(func() {
 						label(c, "添加排除", 12, p.label).FontWeight(560)
 					}).OnClick(func() {
 						v := strings.TrimSpace(a.optWLInput)
@@ -302,7 +302,7 @@ func (a *app) rulesWorkspace(c *ui.Context, p macPalette) {
 					ui.Row(c).Padding(14, 4).Gap(16).AlignItems(ui.Start).Children(func() {
 						ui.Column(c).Width(196).Shrink(0).Gap(3).Children(func() {
 							ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
-								symbol(c, cat.Icon, 13.5, p.accent)
+								symbol(c, cat.Icon, 13.5, p.labelSec)
 								label(c, cat.Name, 13, p.label).FontWeight(600)
 							})
 							ui.Text(c, cat.Summary).FontSize(11).TextColor(p.labelSec)
@@ -366,7 +366,7 @@ func (a *app) historyWorkspace(c *ui.Context, p macPalette) {
 			ui.Row(c).FillWidth().Padding(12, 18).Radius(12).Background(p.sidebarFill).Border(1, p.separator).Gap(24).AlignItems(ui.Center).Children(func() {
 				ui.Column(c).Gap(2).Children(func() {
 					label(c, "累计释放空间", 10.5, p.labelSec)
-					rollingNum(c, "hist-bytes", units.BytesSI(cleanedBytes), 17, p.accent).FontWeight(650)
+					rollingFigure(c, "hist-bytes", units.BytesSI(cleanedBytes), 17, p.label)
 				})
 				ui.Box(c).Width(1).Height(24).Background(p.separator)
 				ui.Column(c).Gap(2).Children(func() {
@@ -379,9 +379,9 @@ func (a *app) historyWorkspace(c *ui.Context, p macPalette) {
 					numLabel(c, fmt.Sprintf("%d 次", cleanRuns), 14.5, p.label).FontWeight(600)
 				})
 				ui.Spacer(c)
-				logBtn := ui.ButtonBase(c.Key("open-oplog")).Label("打开 Mole 日志").Height(28).Padding(0, 10).Radius(7).Center().Cursor(ui.CursorPointer)
+				logBtn := ui.ButtonBase(c.Key("open-oplog")).Label("打开 Mole 日志").Height(28).Padding(0, 10).Radius(14).Center().Cursor(ui.CursorPointer)
 				logBtn.Background(p.controlFill).Children(func() {
-					label(c, "查看 operations.log", 11, p.accent).FontWeight(550)
+					label(c, "查看 operations.log", 11, p.label).FontWeight(550)
 				}).OnClick(func() {
 					lp := history.MoleOpLogPath(a.home)
 					if pathExists(lp) {
@@ -476,5 +476,5 @@ func (a *app) issuesWorkspace(c *ui.Context, p macPalette) {
 			symbol(c, "exclamationmark.triangle", 13.5, p.amber)
 			ui.Text(c, a.issues[i]).FontSize(12.5).TextColor(p.labelSec).Grow(1).MinWidth(0)
 		})
-	}).Fill().Padding(62, 0, 28, 0).ScrollbarInsets(58, 0, 12, 0)
+	}).Fill().Padding(contentTop, 0, 28, 0).ScrollbarInsets(contentTop-6, 0, 12, 0)
 }
