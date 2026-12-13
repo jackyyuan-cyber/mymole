@@ -357,7 +357,7 @@ func inspectArtifact(ctx context.Context, root string) (size int64, latest time.
 					}
 				}
 				if e.IsReg {
-					subSize += e.Size
+					subSize += e.Alloc
 					if e.ModTime.After(subLatest) {
 						subLatest = e.ModTime
 					}
@@ -392,7 +392,7 @@ func inspectArtifact(ctx context.Context, root string) (size int64, latest time.
 			return 0, time.Time{}, false
 		}
 		if e.IsReg {
-			size += e.Size
+			size += e.Alloc
 			if e.ModTime.After(latest) {
 				latest = e.ModTime
 			}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -71,5 +72,77 @@ func TestUninstallInspectAndTrashDefault(t *testing.T) {
 	refs := FindConfigReferences(home, apps[0])
 	if len(refs) != 1 || refs[0].Line != 1 {
 		t.Fatalf("FindConfigReferences = %+v", refs)
+	}
+}
+
+// sparseFile writes a file 1 GiB long that holds only a few kilobytes and
+// returns what it occupies on disk.
+func sparseFile(t *testing.T, path string) int64 {
+	t.Helper()
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(make([]byte, 8192)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(1 << 30); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := info.Sys().(*syscall.Stat_t).Blocks * 512
+	if held >= 1<<29 {
+		t.Skip("this volume does not keep the file sparse")
+	}
+	return held
+}
+
+// An app and its leftovers count for what they hold on disk: a sparse file in
+// the bundle, in a leftover folder or as a leftover itself counts by its blocks.
+func TestUninstallCountsBytesOnDisk(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	appsDir := filepath.Join(home, "Applications")
+	appPath := filepath.Join(appsDir, "SparseTool.app")
+	if err := os.MkdirAll(filepath.Join(appPath, "Contents", "Resources"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	plist := `<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>com.example.sparsetool</string>
+<key>CFBundleName</key><string>SparseTool</string>
+</dict></plist>`
+	if err := os.WriteFile(filepath.Join(appPath, "Contents", "Info.plist"), []byte(plist), 0600); err != nil {
+		t.Fatal(err)
+	}
+	inBundle := sparseFile(t, filepath.Join(appPath, "Contents", "Resources", "disk.img"))
+	cacheDir := filepath.Join(home, "Library/Caches/com.example.sparsetool")
+	prefFile := filepath.Join(home, "Library/Preferences/com.example.sparsetool.plist")
+	_ = os.MkdirAll(cacheDir, 0700)
+	_ = os.MkdirAll(filepath.Dir(prefFile), 0700)
+	inCache := sparseFile(t, filepath.Join(cacheDir, "c.img"))
+	asPref := sparseFile(t, prefFile)
+
+	apps, err := Scan(context.Background(), home, []string{appsDir})
+	if err != nil || len(apps) != 1 {
+		t.Fatalf("scan apps: %+v %v", apps, err)
+	}
+	// The bundle also holds its Info.plist, a block or so.
+	if apps[0].Bytes < inBundle || apps[0].Bytes > inBundle+1<<20 {
+		t.Fatalf("app is %d bytes, want about the %d its files hold on disk", apps[0].Bytes, inBundle)
+	}
+	Inspect(context.Background(), home, &apps[0], apps)
+	got := make(map[string]int64)
+	for _, r := range apps[0].Related {
+		got[r.Path] = r.Bytes
+	}
+	if got[cacheDir] != inCache || got[prefFile] != asPref {
+		t.Fatalf("leftovers %+v, want cache %d and preferences %d", got, inCache, asPref)
 	}
 }

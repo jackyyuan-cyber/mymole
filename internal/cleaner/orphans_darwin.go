@@ -309,7 +309,7 @@ func scanOrphans(ctx context.Context, home string, now time.Time, retention time
 				items = append(items, Item{
 					Path:       full,
 					Group:      Orphans,
-					Bytes:      info.Size(),
+					Bytes:      priv.OnDisk(info),
 					Modified:   info.ModTime(),
 					NeedsAdmin: true,
 					Label:      name + " (PrivilegedHelper)",
@@ -446,7 +446,7 @@ func ScanExternalVolume(ctx context.Context, home, volPath string) ([]Item, erro
 				items = append(items, Item{
 					Path:     path,
 					Group:    TrashMeta,
-					Bytes:    info.Size(),
+					Bytes:    priv.OnDisk(info),
 					Modified: info.ModTime(),
 					Label:    "外接卷元数据 · " + name,
 				})
@@ -499,8 +499,8 @@ func deleteLocalSnapshotsAdmin(ctx context.Context, ids []string) error {
 
 func dirOrFileSize(ctx context.Context, root string, info os.FileInfo) int64 {
 	if !info.IsDir() {
-		return info.Size()
+		return priv.OnDisk(info)
 	}
-	sz, _ := priv.FastDirSize(ctx, root)
+	sz, _ := priv.FastDirUsage(ctx, root)
 	return sz
 }

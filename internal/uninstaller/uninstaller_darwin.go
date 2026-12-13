@@ -158,9 +158,10 @@ func probeApp(ctx context.Context, appPath, fallbackName string, running map[str
 		strings.HasPrefix(appPath, "/System/") ||
 		strings.EqualFold(bid, "app.clearspace.cleaner")
 
+	// Spotlight's figure is the bundle's physical size; without it, measure the same thing.
 	sz := cachedSize
 	if sz <= 0 {
-		sz, _ = priv.FastDirSize(ctx, appPath)
+		sz, _ = priv.FastDirUsage(ctx, appPath)
 	}
 	return AppInfo{
 		Name:      display,
@@ -263,7 +264,7 @@ func Inspect(ctx context.Context, home string, app *AppInfo, allApps []AppInfo) 
 			if info.IsDir() {
 				sz = dirSize(ctx, full)
 			} else {
-				sz = info.Size()
+				sz = priv.OnDisk(info)
 			}
 			sel := !sp.personal && !sharedBundle
 			if sp.personal && app.IncludeData && !sharedBundle && !strings.HasSuffix(sp.dir, "Group Containers") {
@@ -479,6 +480,7 @@ func Remove(ctx context.Context, home string, app AppInfo, permanent bool, trash
 	return res
 }
 
+// dirSize is what a leftover folder holds on disk (see priv.OnDisk).
 func dirSize(ctx context.Context, root string) int64 {
 	var total int64
 	_ = filepath.WalkDir(root, func(_ string, d os.DirEntry, err error) error {
@@ -489,7 +491,7 @@ func dirSize(ctx context.Context, root string) int64 {
 			return nil
 		}
 		if fi, e := d.Info(); e == nil {
-			total += fi.Size()
+			total += priv.OnDisk(fi)
 		}
 		return nil
 	})

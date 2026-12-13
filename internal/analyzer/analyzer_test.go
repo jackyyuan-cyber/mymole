@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 )
 
@@ -136,5 +137,49 @@ func TestPruneNodeUpdatesAncestorsInPlace(t *testing.T) {
 	left := PruneLargeFiles(large, []string{"/Users/test/Movies", "/Users/test/Library/Logs/c.bin"})
 	if len(left) != 1 || left[0].Name != "b.bin" {
 		t.Fatalf("PruneLargeFiles = %+v, want only b.bin", left)
+	}
+}
+
+// A sparse file counts for what it holds on disk, not for its length: a disk
+// image terabytes long must not outweigh the disk it lives on.
+func TestSparseFileCountsAllocatedBytes(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	sparse := filepath.Join(root, "disk.img")
+	f, err := os.Create(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(make([]byte, 8192)); err != nil {
+		t.Fatal(err)
+	}
+	const length = 64 << 30
+	if err := f.Truncate(length); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	info, err := os.Stat(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	onDisk := info.Sys().(*syscall.Stat_t).Blocks * 512
+	if onDisk >= length/2 {
+		t.Skipf("this volume does not keep the file sparse (%d bytes on disk)", onDisk)
+	}
+	if err := os.WriteFile(filepath.Join(root, "plain.bin"), make([]byte, 12288), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	rep, err := Scan(context.Background(), root, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := onDisk + 12288; rep.TotalBytes != want {
+		t.Fatalf("total %d bytes, want the %d on disk (the sparse file is %d long)", rep.TotalBytes, want, int64(length))
+	}
+	if node := FindNode(rep.Root, sparse); node == nil || node.Bytes != onDisk {
+		t.Fatalf("sparse file node %+v, want %d bytes", node, onDisk)
 	}
 }

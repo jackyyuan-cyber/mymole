@@ -147,7 +147,7 @@ func Scan(ctx context.Context, rootPath string, onProgress func(files int64)) (R
 	}
 
 	if !info.IsDir() {
-		root.Bytes = info.Size()
+		root.Bytes = priv.OnDisk(info)
 		root.Files = 1
 		return Report{
 			RootPath:   cleanRoot,
@@ -414,7 +414,9 @@ func (col *collector) walkNode(path string, be priv.BulkEntry, depth int, onProg
 		if !col.recordInode(be.Dev, be.Ino, be.Nlink) {
 			return nil
 		}
-		sz := be.Size
+		// What the file takes on disk, not its length: a sparse disk image a
+		// few terabytes long may hold a few gigabytes.
+		sz := be.Alloc
 		n := col.visited.Add(1)
 		if onProgress != nil && n%2000 == 0 {
 			onProgress(n)

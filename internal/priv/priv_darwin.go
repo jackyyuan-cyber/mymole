@@ -158,9 +158,28 @@ func RemovePathsAdmin(ctx context.Context, paths []string) error {
 	return err
 }
 
+// OnDisk is what a file holds on disk, which is what deleting it gives back:
+// far less than its length for a sparse file, a whole block for a tiny one.
+func OnDisk(info os.FileInfo) int64 {
+	if st, ok := info.Sys().(*syscall.Stat_t); ok {
+		return st.Blocks * 512
+	}
+	return info.Size()
+}
+
 // FastDirSize recursively sums regular file bytes and counts using macOS getattrlistbulk(2)
 // to eliminate per-file lstat(2) syscalls and alphabetical sorting overhead.
 func FastDirSize(ctx context.Context, root string) (totalBytes int64, fileCount int64) {
+	return fastDirSum(ctx, root, false)
+}
+
+// FastDirUsage is FastDirSize counting what the files hold on disk (see OnDisk)
+// rather than their lengths.
+func FastDirUsage(ctx context.Context, root string) (totalBytes int64, fileCount int64) {
+	return fastDirSum(ctx, root, true)
+}
+
+func fastDirSum(ctx context.Context, root string, onDisk bool) (totalBytes int64, fileCount int64) {
 	var walk func(dir string)
 	walk = func(dir string) {
 		if ctx.Err() != nil {
@@ -182,7 +201,11 @@ func FastDirSize(ctx context.Context, root string) (totalBytes int64, fileCount 
 				continue
 			}
 			if e.IsReg {
-				totalBytes += e.Size
+				if onDisk {
+					totalBytes += e.Alloc
+				} else {
+					totalBytes += e.Size
+				}
 				fileCount++
 			}
 		}

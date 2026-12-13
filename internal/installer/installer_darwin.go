@@ -125,7 +125,7 @@ func Scan(ctx context.Context, home string, roots []string) (ScanResult, error) 
 				Name:     d.Name(),
 				Path:     path,
 				Kind:     kind,
-				Bytes:    fi.Size(),
+				Bytes:    priv.OnDisk(fi), // what removing it frees, not its length
 				Modified: fi.ModTime(),
 			})
 			return nil

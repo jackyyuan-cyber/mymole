@@ -57,7 +57,7 @@ func TestBulkReadDirAccuracy(t *testing.T) {
 		t.Fatal(err)
 	}
 	st := stInfo.Sys().(*syscall.Stat_t)
-	if !h.IsReg || h.Size != 17 || h.Nlink != 2 || h.Ino != st.Ino || h.Dev != st.Dev {
+	if !h.IsReg || h.Size != 17 || h.Alloc != st.Blocks*512 || h.Nlink != 2 || h.Ino != st.Ino || h.Dev != st.Dev {
 		t.Fatalf("hello.txt mismatch: bulk=%+v stat_ino=%d stat_dev=%d", h, st.Ino, st.Dev)
 	}
 	if h.ModTime.Unix() != oldStamp.Unix() {
@@ -73,5 +73,36 @@ func TestBulkReadDirAccuracy(t *testing.T) {
 	wantBytes := int64(17 + 17 + 1024)
 	if b1 != wantBytes || c1 != 3 || b2 != wantBytes || c2 != 3 {
 		t.Fatalf("dir size mismatch: fast=(%d,%d) parallel=(%d,%d) want=(%d,3)", b1, c1, b2, c2, wantBytes)
+	}
+
+	// FastDirUsage counts what the files hold on disk: a sparse file by its
+	// blocks, not by its length.
+	sparse := filepath.Join(sub, "sparse.img")
+	sf, err := os.Create(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sf.Write(make([]byte, 8192)); err != nil {
+		t.Fatal(err)
+	}
+	if err := sf.Truncate(1 << 30); err != nil {
+		t.Fatal(err)
+	}
+	sf.Close()
+	var wantUsage int64
+	err = filepath.Walk(dir, func(_ string, info os.FileInfo, err error) error {
+		if err == nil && info.Mode().IsRegular() {
+			wantUsage += OnDisk(info)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, n := FastDirUsage(context.Background(), dir); got != wantUsage || n != 4 {
+		t.Fatalf("usage on disk (%d bytes, %d files), want (%d, 4)", got, n, wantUsage)
+	}
+	if length, _ := FastDirSize(context.Background(), dir); length < 1<<30 {
+		t.Fatalf("FastDirSize still reports lengths, got %d", length)
 	}
 }

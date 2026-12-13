@@ -151,6 +151,9 @@ func inspectBundle(ctx context.Context, appPath string, running map[string]bool,
 			return nil
 		}
 		x86Bytes := probeUniversalX86Bytes(mainBin)
+		if info, e := os.Lstat(mainBin); e == nil {
+			x86Bytes = min(x86Bytes, priv.OnDisk(info))
+		}
 		if x86Bytes < 512*1024 {
 			return nil
 		}
@@ -212,7 +215,8 @@ func inspectBundle(ctx context.Context, appPath string, running map[string]bool,
 			if !plistutil.HasFatMachOMagic(full) {
 				continue
 			}
-			if x86Bytes := probeUniversalX86Bytes(full); x86Bytes > 0 {
+			// A slice cannot give back more than its file holds on disk.
+			if x86Bytes := min(probeUniversalX86Bytes(full), priv.OnDisk(info)); x86Bytes > 0 {
 				if rel, rErr := filepath.Rel(appPath, full); rErr == nil {
 					fatFiles = append(fatFiles, rel)
 					reclaimBytes += x86Bytes
@@ -229,7 +233,7 @@ func inspectBundle(ctx context.Context, appPath string, running map[string]bool,
 		return nil
 	}
 
-	totalBytes, _ := priv.FastDirSize(ctx, appPath)
+	totalBytes, _ := priv.FastDirUsage(ctx, appPath)
 	c := &Candidate{
 		Name:         display,
 		BundleID:     bid,

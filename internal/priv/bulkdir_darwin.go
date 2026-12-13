@@ -24,7 +24,8 @@ type BulkEntry struct {
 	IsDir   bool
 	IsReg   bool
 	IsLink  bool
-	Size    int64
+	Size    int64 // length of the file's data
+	Alloc   int64 // bytes the file occupies on disk: far less than Size for a sparse file, more for a tiny one
 	ModTime time.Time
 	Dev     int32
 	Ino     uint64
@@ -40,7 +41,9 @@ const (
 	attrCmnFileID        = 0x02000000
 	attrCmnReturnedAttrs = 0x80000000
 
+	// File attributes come back in the order of their bits.
 	attrFileLinkCount  = 0x00000001
+	attrFileAllocSize  = 0x00000004 // allocated size of all forks, what du counts
 	attrFileDataLength = 0x00000200
 
 	fsoptNoFollow = 0x00000001
@@ -86,7 +89,7 @@ func BulkReadDir(dir string) ([]BulkEntry, error) {
 	al := darwinAttrList{
 		bitmapCount: attrBitMapCount,
 		commonAttr:  attrCmnReturnedAttrs | attrCmnName | attrCmnDevID | attrCmnObjType | attrCmnModTime | attrCmnFileID,
-		fileAttr:    attrFileLinkCount | attrFileDataLength,
+		fileAttr:    attrFileLinkCount | attrFileAllocSize | attrFileDataLength,
 	}
 
 	bufPtr := bulkBufPool.Get().(*[]byte)
@@ -184,12 +187,23 @@ func BulkReadDir(dir string) ([]BulkEntry, error) {
 				e.Nlink = binary.LittleEndian.Uint32(rec[pos : pos+4])
 				pos += 4
 			}
+			hasAlloc := retFile&attrFileAllocSize != 0
+			if hasAlloc {
+				if pos+8 > len(rec) {
+					continue
+				}
+				e.Alloc = int64(binary.LittleEndian.Uint64(rec[pos : pos+8]))
+				pos += 8
+			}
 			if retFile&attrFileDataLength != 0 {
 				if pos+8 > len(rec) {
 					continue
 				}
 				e.Size = int64(binary.LittleEndian.Uint64(rec[pos : pos+8]))
 				pos += 8
+			}
+			if !hasAlloc {
+				e.Alloc = e.Size
 			}
 
 			if e.Name == "" || e.Name == "." || e.Name == ".." {
@@ -226,8 +240,10 @@ func bulkReadDirFallback(dir string) ([]BulkEntry, error) {
 		if e.IsReg {
 			if info, ie := de.Info(); ie == nil {
 				e.Size = info.Size()
+				e.Alloc = e.Size
 				e.ModTime = info.ModTime()
 				if st, ok := info.Sys().(*syscall.Stat_t); ok {
+					e.Alloc = st.Blocks * 512
 					e.Dev = st.Dev
 					e.Ino = st.Ino
 					e.Nlink = uint32(st.Nlink)

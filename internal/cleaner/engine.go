@@ -24,7 +24,7 @@ import (
 type Item struct {
 	Path          string
 	Group         int
-	Bytes         int64
+	Bytes         int64 // what removing it frees: bytes held on disk, not file length
 	FileCount     int64 // >1 for aggregated cache directories
 	Modified      time.Time
 	IsDir         bool
@@ -341,7 +341,7 @@ func measureEligibleCacheDir(ctx context.Context, root string, group int, now ti
 				if retention > 0 && e.ModTime.After(cutoff) {
 					continue
 				}
-				bytes += e.Size
+				bytes += e.Alloc
 				cnt++
 				if e.ModTime.After(mod) {
 					mod = e.ModTime
@@ -378,7 +378,7 @@ func measureEligibleCacheDir(ctx context.Context, root string, group int, now ti
 		if retention > 0 && e.ModTime.After(cutoff) {
 			continue
 		}
-		totalBytes += e.Size
+		totalBytes += e.Alloc
 		count++
 		if e.ModTime.After(latest) {
 			latest = e.ModTime
@@ -500,7 +500,7 @@ func cleanAggregatedDir(ctx context.Context, root string, group int, now time.Ti
 				allRemoved = false
 				continue
 			}
-			bytesFreed += info.Size()
+			bytesFreed += priv.OnDisk(info)
 		}
 		return allRemoved && dir != root
 	}
@@ -593,7 +593,7 @@ func scanStandardGroup(ctx context.Context, actual string, group int, category C
 			out.Items[group] = append(out.Items[group], Item{
 				Path:     path,
 				Group:    group,
-				Bytes:    info.Size(),
+				Bytes:    priv.OnDisk(info),
 				Modified: info.ModTime(),
 				file:     info,
 				parent:   parent,
@@ -667,7 +667,7 @@ func scanTrashAndMeta(ctx context.Context, actual string, protected *whitelist.S
 					out.Items[TrashMeta] = append(out.Items[TrashMeta], Item{
 						Path:     path,
 						Group:    TrashMeta,
-						Bytes:    info.Size(),
+						Bytes:    priv.OnDisk(info),
 						Modified: info.ModTime(),
 						file:     info,
 					})
@@ -733,7 +733,7 @@ func scanSystemTargets(ctx context.Context, now time.Time, retention time.Durati
 			out.Items[System] = append(out.Items[System], Item{
 				Path:       path,
 				Group:      System,
-				Bytes:      info.Size(),
+				Bytes:      priv.OnDisk(info),
 				Modified:   info.ModTime(),
 				NeedsAdmin: true,
 				file:       info,
@@ -822,7 +822,7 @@ func (it Item) check(home string, now time.Time, retention time.Duration) error 
 	if err != nil {
 		return err
 	}
-	if !os.SameFile(dir, it.parent) || !os.SameFile(info, it.file) || !eligibleWithRetention(info, now, retention) || info.Size() != it.Bytes || !it.Modified.Equal(info.ModTime()) {
+	if !os.SameFile(dir, it.parent) || !os.SameFile(info, it.file) || !eligibleWithRetention(info, now, retention) || info.Size() != it.file.Size() || !it.Modified.Equal(info.ModTime()) {
 		return errors.New("文件在扫描后发生了变化")
 	}
 	return nil

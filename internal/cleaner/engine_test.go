@@ -4,9 +4,80 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"syscall"
 	"testing"
 	"time"
 )
+
+// held is what a file occupies on disk, which is what the cleaner reports.
+func held(t *testing.T, path string) int64 {
+	t.Helper()
+	info, err := os.Lstat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Sys().(*syscall.Stat_t).Blocks * 512
+}
+
+// sparseFixture is a file 1 GiB long that holds only a few kilobytes.
+func sparseFixture(t *testing.T, home, path string, age time.Duration) string {
+	t.Helper()
+	p := fixture(t, home, path, age)
+	f, err := os.OpenFile(p, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(make([]byte, 8192)); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(1 << 30); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	stamp := time.Now().Add(-age)
+	if err := os.Chtimes(p, stamp, stamp); err != nil {
+		t.Fatal(err)
+	}
+	if held(t, p) >= 1<<29 {
+		t.Skip("this volume does not keep the file sparse")
+	}
+	return p
+}
+
+// A sparse file frees what it holds, not its length: it must not be offered
+// as a gigabyte to reclaim, and it must still pass the changed-since-scan check.
+func TestSparseFilesCountBytesOnDisk(t *testing.T) {
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := Retention + time.Hour
+	log := sparseFixture(t, home, "Library/Logs/sparse.log", old)
+	blob := sparseFixture(t, home, "Library/Caches/go-build/00/sparseBlob", old)
+	wantLog, wantBlob := held(t, log), held(t, blob)
+
+	res, err := ScanWithOptions(context.Background(), home, time.Now(), ScanOptions{Retention: Retention, AggregateCaches: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items[Logs]) != 1 || res.Items[Logs][0].Bytes != wantLog {
+		t.Fatalf("log items %+v, want one of %d bytes", res.Items[Logs], wantLog)
+	}
+	if len(res.Items[Tools]) != 1 || res.Items[Tools][0].Bytes != wantBlob {
+		t.Fatalf("cache items %+v, want one of %d bytes", res.Items[Tools], wantBlob)
+	}
+	items := append([]Item{}, res.Items[Logs]...)
+	items = append(items, res.Items[Tools]...)
+	cleaned := CleanWithOptions(context.Background(), home, items, Retention, CleanOptions{Permanent: true}, nil)
+	if len(cleaned.Issues) != 0 || cleaned.Bytes != wantLog+wantBlob {
+		t.Fatalf("cleaned %d bytes with issues %v, want %d", cleaned.Bytes, cleaned.Issues, wantLog+wantBlob)
+	}
+	for _, gone := range []string{log, blob} {
+		if _, err := os.Stat(gone); !os.IsNotExist(err) {
+			t.Fatalf("expected %s to be deleted, err=%v", gone, err)
+		}
+	}
+}
 
 func fixture(t *testing.T, home, path string, age time.Duration) string {
 	t.Helper()
@@ -49,13 +120,14 @@ func TestScanFiltersAndRevalidates(t *testing.T) {
 	if err != nil || len(result.Items[Logs]) != 2 || len(result.Items[Reports]) != 1 {
 		t.Fatalf("unexpected scan: %+v %v", result, err)
 	}
+	wantMoved := held(t, keep)
 	if err := os.Rename(changed, changed+".saved"); err != nil {
 		t.Fatal(err)
 	}
 	fixture(t, home, "Library/Logs/changed.log", old)
 	target := t.TempDir()
 	r := Move(context.Background(), home, result.Items[Logs], func(p string) error { return os.Rename(p, filepath.Join(target, filepath.Base(p))) }, nil)
-	if !r.Moved[keep] || r.Moved[changed] || len(r.Issues) != 1 || r.Bytes != 7 {
+	if !r.Moved[keep] || r.Moved[changed] || len(r.Issues) != 1 || r.Bytes != wantMoved {
 		t.Fatalf("moved unexpected set %+v", r)
 	}
 	for _, p := range []string{other, linked, changed} {
@@ -143,12 +215,13 @@ func TestAggregatedCacheScanAndClean(t *testing.T) {
 		t.Fatalf("expected 1 aggregated item in Tools, got %d: %+v", len(res.Items[Tools]), res.Items[Tools])
 	}
 	it := res.Items[Tools][0]
-	if !it.Aggregated || it.FileCount != 2 || it.Bytes != 14 {
+	wantBytes := held(t, oldA) + held(t, oldB)
+	if !it.Aggregated || it.FileCount != 2 || it.Bytes != wantBytes {
 		t.Fatalf("unexpected aggregated item: %+v", it)
 	}
 
 	cleaned := CleanWithOptions(context.Background(), home, res.Items[Tools], Retention, CleanOptions{Permanent: true}, nil)
-	if !cleaned.Moved[it.Path] || cleaned.Bytes != 14 || len(cleaned.Issues) != 0 {
+	if !cleaned.Moved[it.Path] || cleaned.Bytes != wantBytes || len(cleaned.Issues) != 0 {
 		t.Fatalf("unexpected clean result: %+v", cleaned)
 	}
 	for _, gone := range []string{oldA, oldB} {
