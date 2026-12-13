@@ -11,6 +11,9 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 )
 
 // BulkEntry contains directory entry metadata matching the cross-platform priv.BulkReadDir contract.
@@ -19,7 +22,8 @@ type BulkEntry struct {
 	IsDir   bool
 	IsReg   bool
 	IsLink  bool
-	Size    int64
+	Size    int64 // length of the file's data
+	Alloc   int64 // bytes the file holds on disk (see OnDiskAt)
 	ModTime time.Time
 	Dev     int32
 	Ino     uint64
@@ -63,11 +67,55 @@ func BulkReadDir(dir string) ([]BulkEntry, error) {
 			}
 			if e.IsReg {
 				e.Size = info.Size()
+				e.Alloc = OnDiskAt(filepath.Join(dir, e.Name), info)
 			}
 		}
 		out = append(out, e)
 	}
 	return out, nil
+}
+
+// thinAttrs mark the files that can hold far less on disk than their length
+// says: sparse files, NTFS-compressed files, and cloud files kept online only.
+const thinAttrs = windows.FILE_ATTRIBUTE_SPARSE_FILE | windows.FILE_ATTRIBUTE_COMPRESSED |
+	windows.FILE_ATTRIBUTE_OFFLINE | windows.FILE_ATTRIBUTE_RECALL_ON_OPEN | windows.FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+
+var procGetCompressedFileSizeW = windows.NewLazySystemDLL("kernel32.dll").NewProc("GetCompressedFileSizeW")
+
+// OnDiskAt is what the file at path holds on disk, which is what deleting it
+// gives back. A directory listing carries a file's length and attributes but
+// not its allocation, so an ordinary file counts by its length (the two differ
+// by less than a cluster) and only a file marked sparse, compressed or
+// online-only is asked what it really holds. That query reads metadata alone:
+// it does not download a cloud file.
+func OnDiskAt(path string, info os.FileInfo) int64 {
+	size := info.Size()
+	raw, ok := info.Sys().(*syscall.Win32FileAttributeData)
+	if !ok || raw.FileAttributes&thinAttrs == 0 {
+		return size
+	}
+	if held, ok := compressedFileSize(path); ok {
+		return held
+	}
+	return size
+}
+
+// compressedFileSize wraps GetCompressedFileSizeW: the bytes of disk storage a
+// file uses, with compression and sparse ranges taken into account.
+func compressedFileSize(path string) (int64, bool) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return 0, false
+	}
+	var high uint32
+	low, _, callErr := procGetCompressedFileSizeW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&high)))
+	// INVALID_FILE_SIZE is also a valid low half; only a set last error makes it a failure.
+	if uint32(low) == 0xFFFFFFFF {
+		if errno, ok := callErr.(syscall.Errno); !ok || errno != 0 {
+			return 0, false
+		}
+	}
+	return int64(high)<<32 | int64(uint32(low)), true
 }
 
 // FastDirSizeParallel measures a large directory tree fanning out top-level subdirectories across CPU cores.

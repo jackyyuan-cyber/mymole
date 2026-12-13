@@ -136,7 +136,7 @@ func Scan(ctx context.Context, rootPath string, onProgress func(files int64)) (R
 	}
 
 	if !info.IsDir() {
-		root.Bytes = info.Size()
+		root.Bytes = priv.OnDiskAt(cleanRoot, info)
 		root.Files = 1
 		return Report{
 			RootPath:   cleanRoot,
@@ -173,18 +173,18 @@ func Scan(ctx context.Context, rootPath string, onProgress func(files int64)) (R
 				Name:     e.Name,
 				Path:     childPath,
 				IsDir:    false,
-				Bytes:    e.Size,
+				Bytes:    e.Alloc,
 				Files:    1,
 				Modified: e.ModTime,
 			}
-			col.considerLarge(e.Name, childPath, e.Size, e.ModTime)
+			col.considerLarge(e.Name, childPath, e.Alloc, e.ModTime)
 			v := col.visited.Add(1)
 			if onProgress != nil && v%512 == 0 {
 				onProgress(v)
 			}
 			mu.Lock()
 			root.Children = append(root.Children, n)
-			root.Bytes += e.Size
+			root.Bytes += e.Alloc
 			root.Files++
 			mu.Unlock()
 			continue
@@ -326,9 +326,10 @@ func (col *collector) walkNode(path string, be priv.BulkEntry, depth int, onProg
 		if !e.IsReg {
 			continue
 		}
-		node.Bytes += e.Size
+		// What the file holds on disk, not its length (see priv.OnDiskAt).
+		node.Bytes += e.Alloc
 		node.Files++
-		col.considerLarge(e.Name, childPath, e.Size, e.ModTime)
+		col.considerLarge(e.Name, childPath, e.Alloc, e.ModTime)
 		v := col.visited.Add(1)
 		if onProgress != nil && v%512 == 0 {
 			onProgress(v)
@@ -338,7 +339,7 @@ func (col *collector) walkNode(path string, be priv.BulkEntry, depth int, onProg
 				Name:     e.Name,
 				Path:     childPath,
 				IsDir:    false,
-				Bytes:    e.Size,
+				Bytes:    e.Alloc,
 				Files:    1,
 				Modified: e.ModTime,
 			})
@@ -377,9 +378,9 @@ func (col *collector) sumDeep(dir string, onProgress func(int64)) (bytes, files 
 		if !e.IsReg {
 			continue
 		}
-		bytes += e.Size
+		bytes += e.Alloc
 		files++
-		col.considerLarge(e.Name, childPath, e.Size, e.ModTime)
+		col.considerLarge(e.Name, childPath, e.Alloc, e.ModTime)
 		v := col.visited.Add(1)
 		if onProgress != nil && v%512 == 0 {
 			onProgress(v)

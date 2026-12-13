@@ -146,7 +146,7 @@ func scanOrphans(ctx context.Context, home string, now time.Time, appRoots []str
 				if protected != nil && protected.Contains(cand) {
 					continue
 				}
-				sz, cnt := priv.FastDirSize(ctx, cand)
+				sz, cnt := priv.FastDirUsage(ctx, cand)
 				if sz < 100*1024 || cnt == 0 { // skip tiny folders < 100 KB
 					continue
 				}

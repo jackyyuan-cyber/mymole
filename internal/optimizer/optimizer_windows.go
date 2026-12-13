@@ -165,7 +165,7 @@ func Diagnose(ctx context.Context, home string) []Task {
 
 	// 5. Windows Update download cache (Admin)
 	wuDir := sysDrive + `\Windows\SoftwareDistribution\Download`
-	wuBytes, wuCount := priv.FastDirSize(ctx, wuDir)
+	wuBytes, wuCount := priv.FastDirUsage(ctx, wuDir)
 	wuTask := Task{
 		ID:         "windows_update_cache",
 		Group:      "系统服务",
@@ -187,7 +187,7 @@ func Diagnose(ctx context.Context, home string) []Task {
 
 	// 6. Delivery Optimization P2P cache (Admin)
 	doDir := sysDrive + `\Windows\SoftwareDistribution\DeliveryOptimization\Cache`
-	doBytes, doCount := priv.FastDirSize(ctx, doDir)
+	doBytes, doCount := priv.FastDirUsage(ctx, doDir)
 	doTask := Task{
 		ID:         "delivery_opt",
 		Group:      "系统服务",
@@ -526,7 +526,7 @@ func findExplorerCacheFiles(home string) ([]string, int64) {
 		if (strings.HasPrefix(low, "iconcache_") || strings.HasPrefix(low, "thumbcache_")) && strings.HasSuffix(low, ".db") {
 			if info, err := e.Info(); err == nil && info.Size() > 0 {
 				files = append(files, filepath.Join(dir, e.Name()))
-				total += info.Size()
+				total += priv.OnDiskAt(filepath.Join(dir, e.Name()), info)
 			}
 		}
 	}

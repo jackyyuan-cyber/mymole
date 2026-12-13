@@ -4,20 +4,9 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 )
-
-// held is what a file occupies on disk, which is what the cleaner reports.
-func held(t *testing.T, path string) int64 {
-	t.Helper()
-	info, err := os.Lstat(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return info.Sys().(*syscall.Stat_t).Blocks * 512
-}
 
 // sparseFixture is a file 1 GiB long that holds only a few kilobytes.
 func sparseFixture(t *testing.T, home, path string, age time.Duration) string {

@@ -417,7 +417,7 @@ func measureEligibleCacheDir(ctx context.Context, root string, group int, now ti
 			if retention > 0 && e.ModTime.After(cutoff) {
 				continue
 			}
-			totalBytes += e.Size
+			totalBytes += e.Alloc
 			count++
 			if e.ModTime.After(latest) {
 				latest = e.ModTime
@@ -476,7 +476,7 @@ func cleanAggregatedDir(ctx context.Context, root string, group int, now time.Ti
 				errCount++
 				continue
 			}
-			bytesFreed += e.Size
+			bytesFreed += e.Alloc
 		}
 	}
 	walk(root)
@@ -526,7 +526,7 @@ func scanStandardGroup(ctx context.Context, actual string, group int, category C
 			out.Items[group] = append(out.Items[group], Item{
 				Path:     path,
 				Group:    group,
-				Bytes:    fi.Size(),
+				Bytes:    priv.OnDiskAt(path, fi),
 				Modified: fi.ModTime(),
 				file:     fi,
 				parent:   parentInfo,
@@ -624,7 +624,7 @@ func scanTrashAndMeta(ctx context.Context, actual string, protected *whitelist.S
 					out.Items[TrashMeta] = append(out.Items[TrashMeta], Item{
 						Path:     path,
 						Group:    TrashMeta,
-						Bytes:    fi.Size(),
+						Bytes:    priv.OnDiskAt(path, fi),
 						Modified: fi.ModTime(),
 						Label:    "Thumbs.db 缩略图元数据",
 					})
@@ -673,7 +673,7 @@ func scanSystemTargets(ctx context.Context, now time.Time, retention time.Durati
 			out.Items[System] = append(out.Items[System], Item{
 				Path:       path,
 				Group:      System,
-				Bytes:      fi.Size(),
+				Bytes:      priv.OnDiskAt(path, fi),
 				Modified:   fi.ModTime(),
 				NeedsAdmin: true,
 				file:       fi,
@@ -846,7 +846,7 @@ func ScanExternalVolume(ctx context.Context, home, volPath string) ([]Item, erro
 				items = append(items, Item{
 					Path:     path,
 					Group:    TrashMeta,
-					Bytes:    fi.Size(),
+					Bytes:    priv.OnDiskAt(path, fi),
 					Modified: fi.ModTime(),
 					Label:    "外接卷残留元数据",
 				})

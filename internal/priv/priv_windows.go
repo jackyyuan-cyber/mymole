@@ -245,6 +245,16 @@ func RemovePathsAdmin(ctx context.Context, paths []string) error {
 
 // FastDirSize recursively sums regular file bytes and counts under root.
 func FastDirSize(ctx context.Context, root string) (totalBytes int64, fileCount int64) {
+	return fastDirSum(ctx, root, false)
+}
+
+// FastDirUsage is FastDirSize counting what the files hold on disk (see OnDiskAt)
+// rather than their lengths.
+func FastDirUsage(ctx context.Context, root string) (totalBytes int64, fileCount int64) {
+	return fastDirSum(ctx, root, true)
+}
+
+func fastDirSum(ctx context.Context, root string, onDisk bool) (totalBytes int64, fileCount int64) {
 	var walk func(dir string)
 	walk = func(dir string) {
 		if ctx.Err() != nil {
@@ -266,7 +276,11 @@ func FastDirSize(ctx context.Context, root string) (totalBytes int64, fileCount 
 				continue
 			}
 			if e.IsReg {
-				totalBytes += e.Size
+				if onDisk {
+					totalBytes += e.Alloc
+				} else {
+					totalBytes += e.Size
+				}
 				fileCount++
 			}
 		}

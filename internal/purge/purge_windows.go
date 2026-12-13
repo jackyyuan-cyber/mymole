@@ -321,7 +321,7 @@ func inspectArtifact(ctx context.Context, root string) (size int64, latest time.
 				unsafeFlag.Store(true)
 				return
 			}
-			totalBytes.Add(e.Size)
+			totalBytes.Add(e.Alloc)
 			if ts := e.ModTime.UnixNano(); ts > latestUnix.Load() {
 				latestUnix.Store(ts)
 			}

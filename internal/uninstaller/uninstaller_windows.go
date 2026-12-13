@@ -237,7 +237,7 @@ func readRegistryApp(ctx context.Context, sk registry.Key, hive regHive, subName
 	// Fallback size estimation when EstimatedSize is missing and InstallLocation is a valid non-system directory.
 	if sizeBytes <= 0 && instLoc != "" && !priv.ForbiddenDeletionPath(instLoc) {
 		if info, err := os.Stat(instLoc); err == nil && info.IsDir() {
-			sizeBytes, _ = priv.FastDirSize(ctx, instLoc)
+			sizeBytes, _ = priv.FastDirUsage(ctx, instLoc)
 		}
 	}
 
@@ -372,9 +372,9 @@ func Inspect(ctx context.Context, home string, app *AppInfo, allApps []AppInfo) 
 			shared := otherTokens[matchedTok]
 			var sz int64
 			if e.IsDir() {
-				sz, _ = priv.FastDirSize(ctx, full)
+				sz, _ = priv.FastDirUsage(ctx, full)
 			} else if info, err := e.Info(); err == nil {
-				sz = info.Size()
+				sz = priv.OnDiskAt(full, info)
 			}
 			if sz <= 0 {
 				continue
