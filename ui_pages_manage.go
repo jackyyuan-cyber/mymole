@@ -451,6 +451,8 @@ func moduleMeta(mod string) (icon, name string) {
 		return "shippingbox", "构建产物"
 	case "installer":
 		return "opticaldiscdrive", "安装包"
+	case "agents":
+		return "terminal", "AI 助手"
 	case "analyze":
 		return "chart.pie", "磁盘分析"
 	case "optimize":

@@ -132,7 +132,7 @@ func main() {
 		win = mygo.NewWindow(opts)
 		win.Update(func() {})
 		win.OnClose(func(e *mygo.CloseEvent) {
-			if a.job == jobCleanRun || a.job == jobUninstallRun || a.job == jobPurgeRun || a.job == jobInstallerRun || a.job == jobOptimizeRun || a.job == jobSlimRun {
+			if a.job == jobCleanRun || a.job == jobUninstallRun || a.job == jobPurgeRun || a.job == jobInstallerRun || a.job == jobAgentsRun || a.job == jobOptimizeRun || a.job == jobSlimRun {
 				a.cancelJob()
 				e.PreventDefault()
 			} else if a.job != jobIdle {
@@ -141,7 +141,7 @@ func main() {
 		})
 	})
 	mygo.App.OnBeforeQuit(func(e *mygo.QuitEvent) {
-		if a.job == jobCleanRun || a.job == jobUninstallRun || a.job == jobPurgeRun || a.job == jobInstallerRun || a.job == jobOptimizeRun || a.job == jobSlimRun {
+		if a.job == jobCleanRun || a.job == jobUninstallRun || a.job == jobPurgeRun || a.job == jobInstallerRun || a.job == jobAgentsRun || a.job == jobOptimizeRun || a.job == jobSlimRun {
 			a.cancelJob()
 			e.PreventDefault()
 		}

@@ -29,7 +29,7 @@ var sectionNames = [groupCount]string{
 
 func groupOf(page int) int {
 	switch page {
-	case cleanPage, purgePage, installerPage:
+	case cleanPage, purgePage, installerPage, agentsPage:
 		return groupClean
 	case uninstallPage, startupPage, slimPage:
 		return groupApps
@@ -46,7 +46,7 @@ func groupOf(page int) int {
 func (a *app) groupPages(g int) []int {
 	switch g {
 	case groupClean:
-		return []int{cleanPage, purgePage, installerPage}
+		return []int{cleanPage, purgePage, installerPage, agentsPage}
 	case groupApps:
 		if isDarwin() {
 			return []int{uninstallPage, startupPage, slimPage}
@@ -190,6 +190,8 @@ func (a *app) view(c *ui.Context) {
 					a.purgeWorkspace(c, p)
 				case installerPage:
 					a.installerWorkspace(c, p)
+				case agentsPage:
+					a.agentsWorkspace(c, p)
 				case analyzePage:
 					a.analyzeWorkspace(c, p)
 				case optimizePage:
@@ -328,6 +330,14 @@ func (a *app) pageMeta(page int, p macPalette) (string, ui.Color) {
 	case installerPage:
 		if a.instScanned && len(a.instItems) > 0 {
 			return fmt.Sprint(len(a.instItems)), p.labelTert
+		}
+	case agentsPage:
+		if a.agentsScanned && len(a.agentItems) > 0 {
+			var total int64
+			for _, it := range a.agentItems {
+				total += it.Bytes
+			}
+			return units.BytesSI(total), p.labelTert
 		}
 	case startupPage:
 		if a.startupScanned {
@@ -473,6 +483,7 @@ func (a *app) subBarTools(c *ui.Context, p macPalette) {
 		(a.page == uninstallPage && a.appsScanned) ||
 		(a.page == purgePage && a.purgeScanned) ||
 		(a.page == installerPage && a.instScanned) ||
+		(a.page == agentsPage && a.agentsScanned) ||
 		(a.page == startupPage && a.startupScanned)
 	showSort := a.page == cleanPage && a.scanned
 
@@ -486,6 +497,8 @@ func (a *app) subBarTools(c *ui.Context, p macPalette) {
 		rescan = "扫描产物"
 	case installerPage:
 		rescan = "扫描安装包"
+	case agentsPage:
+		rescan = "重新归类"
 	case optimizePage:
 		rescan = "重新诊断"
 	case startupPage:

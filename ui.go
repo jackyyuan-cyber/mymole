@@ -420,6 +420,10 @@ func (a *app) heroJob() int {
 		if !a.instScanned {
 			return jobInstallerScan
 		}
+	case agentsPage:
+		if !a.agentsScanned {
+			return jobAgentsScan
+		}
 	case analyzePage:
 		if !a.analyzeScanned {
 			return jobAnalyzeScan
@@ -450,6 +454,8 @@ func (a *app) triggerCurrentScan() {
 		a.scanPurge()
 	case installerPage:
 		a.scanInstallers()
+	case agentsPage:
+		a.scanAgents()
 	case analyzePage:
 		a.scanAnalyze(analyzer.FullDiskRootPath)
 	case optimizePage:
@@ -493,6 +499,11 @@ func (a *app) toolbarHeading() (string, string) {
 			return "安装包清理", "扫描 .msi / .msix / .exe 安装程序 / .iso 与压缩包"
 		}
 		return "安装包清理", "扫描 .dmg / .pkg / .iso / .xip 与应用压缩包"
+	case agentsPage:
+		if a.agentsScanned {
+			return "AI 助手", ""
+		}
+		return "AI 助手", "Claude Code / Codex / Cursor 的会话、日志与缓存"
 	case analyzePage:
 		return "磁盘分析", "" // the page's own masthead carries the figures
 	case optimizePage:
@@ -690,6 +701,15 @@ func (a *app) bottomIslandAction() (title, summary, btnLabel, icon string, dange
 			return fmt.Sprintf("已选 %d 个安装包", count), "释放 " + units.BytesSI(sz), "永久删除", "trash", true, count
 		}
 
+	case agentsPage:
+		if n, sz, keepsake := a.agentPicked(); n > 0 {
+			// Only logs and caches chosen: nothing of the user's own is at stake.
+			if keepsake == 0 {
+				return fmt.Sprintf("已选 %d 项", n), "释放 " + units.BytesSI(sz), "立即清理", "trash", true, n
+			}
+			return fmt.Sprintf("已选 %d 项", n), "释放 " + units.BytesSI(sz), "清理所选", "trash", false, n
+		}
+
 	case analyzePage:
 		if len(a.analyzeSelected) > 0 {
 			var sz int64
@@ -736,6 +756,10 @@ func (a *app) clearCurrentSelection() {
 		for i := range a.instItems {
 			a.instItems[i].Selected = false
 		}
+	case agentsPage:
+		for i := range a.agentItems {
+			a.agentItems[i].Selected = false
+		}
 	case analyzePage:
 		clear(a.analyzeSelected)
 	case optimizePage:
@@ -764,6 +788,9 @@ func (a *app) openCurrentConfirm() {
 	case installerPage:
 		a.confirmKind = confirmInstaller
 		a.confirmPerm = true
+	case agentsPage:
+		a.confirmKind = confirmAgents
+		a.confirmPerm = false // sessions and backups go to the Trash unless asked otherwise
 	case analyzePage:
 		a.confirmKind = confirmAnalyzeBatchDelete
 		a.confirmPerm = false
@@ -868,6 +895,27 @@ func (a *app) confirmSheet(c *ui.Context, p macPalette) {
 		icon = "opticaldiscdrive"
 		btnText = "永久删除"
 		danger = true
+	case confirmAgents:
+		cnt, sz, keepsake := a.agentPicked()
+		icon = "trash"
+		guard := "近 24 小时内有改动的文件始终保留。"
+		if keepsake == 0 {
+			title = "确认清理所选日志与缓存？"
+			sub = fmt.Sprintf("%d 项 · 预计释放 %s", cnt, units.BytesSI(sz))
+			body = "日志与缓存会被直接永久删除，相关工具下次运行时会自动重建。" + guard
+			btnText = "永久清理"
+			danger = true
+		} else {
+			title = "确认清理所选 AI 助手文件？"
+			sub = fmt.Sprintf("%d 项 · %s，其中会话等个人数据 %s", cnt, units.BytesSI(sz), units.BytesSI(keepsake))
+			body = "会话记录、快照与生成内容将移入" + trashName() + "，可以放回原处；清空" + trashName() + "后才真正释放空间，届时这些会话将无法继续或回看。所选日志与缓存直接永久删除。" + guard
+			btnText = "移入" + trashName()
+			if a.confirmPerm {
+				btnText = "永久删除"
+				danger = true
+			}
+			showPermToggle = true
+		}
 	case confirmAnalyzeDelete:
 		title = "确认删除「" + filepath.Base(a.analyzeDelTarget) + "」？"
 		sub = a.shortPath(a.analyzeDelTarget) + " · " + units.BytesSI(a.analyzeDelSize)
@@ -970,6 +1018,8 @@ func (a *app) confirmSheet(c *ui.Context, p macPalette) {
 			a.runPurge()
 		case confirmInstaller:
 			a.runInstallers()
+		case confirmAgents:
+			a.runAgents(perm)
 		case confirmAnalyzeDelete:
 			a.deleteAnalyzedPath(a.analyzeDelTarget, a.analyzeDelSize, perm)
 		case confirmAnalyzeBatchDelete:

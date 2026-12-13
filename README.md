@@ -10,6 +10,7 @@ macOS 原生系统清理与维护客户端，界面由 [mygo](https://github.com
 | **应用卸载** (`⌘2`) | `mo uninstall` | 扫描 `/Applications` 与 `~/Applications`，精准定位关联缓存/日志/启动项与个人数据，默认保护个人设置与多副本共享数据；默认移入废纸篓，确认弹窗支持勾选永久删除 |
 | **构建产物** (`⌘3`) | `mo purge` | 扫描开发目录中的 `node_modules`、`target`、`.build`、`dist`、`.venv`、`Pods` 等可重建目录；7 天内活跃产物默认不勾选，自动保护嵌套 Git 仓库与密钥文件 |
 | **安装包清理** (`⌘4`) | `mo installer` | 扫描下载、桌面、文稿、iCloud、邮件及 Telegram 中的 `.dmg`、`.pkg`、`.mpkg`、`.iso`、`.xip` 及包含 `.app`/`.pkg` 的压缩安装包 |
+| **AI 助手** | — | 把 Claude Code、Claude 桌面端、Codex、Cursor、Gemini CLI、Copilot CLI、opencode 留下的文件按会话记录、日志、缓存、快照与备份、生成内容、运行数据六类分开展示；日志与缓存默认勾选并直接删除，会话等个人数据默认不勾选、清理时移入废纸篓；近 24 小时内有改动的文件始终保留，数据库与运行时仅展示占用 |
 | **磁盘分析** (`⌘5`) | `mo analyze` | 一次性全盘并发扫描与硬链接去重，采用 Squarified Treemap 空间矩形树图可视化分布，支持逐层下钻、列表/大文件切换与安全清理 |
 | **系统优化** (`⌘6`) | `mo optimize` | 有界系统维护任务：DNS 刷新、QuickLook 缩略图、LaunchServices 重建、图标/字体缓存、内存释放、SQLite VACUUM（自动跳过运行中应用）、本地快照清理与推出挂载映像 |
 | **启动项管理** (`⌘0`) | Mole for Mac Startup | 集中管理登录项、用户/系统 LaunchAgents、LaunchDaemons 与 SMAppService 后台托管项；自动标记目标程序已缺失的残留启动项，支持一键开关、停止后移入废纸篓及跳转系统登录项设置（绝不触碰 `/System/Library`） |

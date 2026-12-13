@@ -1,6 +1,7 @@
 package main
 
 import (
+	"clearspace/internal/agents"
 	"clearspace/internal/analyzer"
 	"clearspace/internal/appicon"
 	"clearspace/internal/cleaner"
@@ -36,6 +37,7 @@ const (
 	uninstallPage
 	purgePage
 	installerPage
+	agentsPage
 	analyzePage
 	optimizePage
 	startupPage
@@ -69,6 +71,8 @@ const (
 	jobSlimRun
 	jobTouchID
 	jobExtVolScan
+	jobAgentsScan
+	jobAgentsRun
 )
 
 const (
@@ -99,6 +103,7 @@ const (
 	confirmOptimize
 	confirmStartupRemove
 	confirmSlim
+	confirmAgents
 )
 
 type row struct {
@@ -149,6 +154,9 @@ type completion struct {
 	purgeRes     purge.PurgeResult
 	instScan     installer.ScanResult
 	instRes      installer.RemoveResult
+	agentsScan   agents.ScanResult
+	agentsRes    agents.CleanResult
+	agentsPerm   bool
 	analyzeRep   analyzer.Report
 	analyzeDel struct {
 		path    string
@@ -231,6 +239,12 @@ type app struct {
 	instScanned bool
 	instItems   []installer.Package
 	instList    ui.ListState
+
+	// AI agents: sessions, logs and caches left by Claude Code, Codex and the like
+	agentsScanned bool
+	agentItems    []agents.Item
+	agentKind     int // -1 = every kind, else an agents.Kind
+	agentsList    ui.ListState
 
 	// Analyzer (mo analyze — one-shot full-disk Treemap)
 	analyzeTarget    string
@@ -342,6 +356,7 @@ func newApp(home string, trash func(string) error) *app {
 		statusCollector:     status.NewCollector(),
 		navDir:              1,
 		cleanCat:            -1,
+		agentKind:           -1,
 		cleanCacheRev:       -1,
 		selectedAppIdx:      -1,
 		retentionDays:       7,
@@ -490,6 +505,8 @@ func jobFailureTitle(kind int) string {
 		return "构建产物扫描失败"
 	case jobInstallerScan:
 		return "安装包扫描失败"
+	case jobAgentsScan:
+		return "AI 助手文件扫描失败"
 	case jobAnalyzeScan:
 		return "磁盘扫描失败"
 	case jobAnalyzeDelete, jobAnalyzeBatchDelete:
@@ -844,6 +861,58 @@ func (a *app) runInstallers() {
 		r := installer.Remove(ctx, home, sel, func(i int) { a.progress.Store(int64(i)) })
 		a.done <- completion{kind: jobInstallerRun, instRes: r, canceled: ctx.Err() != nil}
 	}()
+}
+
+func (a *app) scanAgents() {
+	if a.job != jobIdle {
+		return
+	}
+	ctx := a.startJob(jobAgentsScan, "正在归类 AI 助手文件…", 1)
+	home := a.home
+	go func() {
+		r, err := agents.Scan(ctx, home, time.Now())
+		a.done <- completion{kind: jobAgentsScan, agentsScan: r, err: err, canceled: errors.Is(err, context.Canceled)}
+	}()
+}
+
+// runAgents clears the chosen agent files. Logs and caches are removed
+// outright; sessions, snapshots and generated files go to the Trash unless
+// permanent is set.
+func (a *app) runAgents(permanent bool) {
+	if a.job != jobIdle {
+		return
+	}
+	var sel []agents.Item
+	for _, it := range a.agentItems {
+		if it.Selected && !it.ReadOnly {
+			sel = append(sel, it)
+		}
+	}
+	if len(sel) == 0 {
+		return
+	}
+	ctx := a.startJob(jobAgentsRun, "正在清理 AI 助手文件…", len(sel))
+	home, trash := a.home, a.trash
+	go func() {
+		r := agents.Clean(ctx, home, sel, agents.CleanOptions{Permanent: permanent, TrashFn: trash}, func(i int) { a.progress.Store(int64(i)) })
+		a.done <- completion{kind: jobAgentsRun, agentsRes: r, agentsPerm: permanent, canceled: ctx.Err() != nil}
+	}()
+}
+
+// agentPicked sums the chosen agent items: how many, how much, and how much
+// of that is the user's own data rather than something rebuilt on demand.
+func (a *app) agentPicked() (count int, bytes, keepsake int64) {
+	for _, it := range a.agentItems {
+		if !it.Selected || it.ReadOnly {
+			continue
+		}
+		count++
+		bytes += it.Bytes
+		if !it.Kind.Rebuildable() {
+			keepsake += it.Bytes
+		}
+	}
+	return
 }
 
 func (a *app) scanAnalyze(target string) {
@@ -1492,6 +1561,39 @@ func (a *app) finishJob(r completion) {
 			Permanent: true,
 		})
 		a.showToast(fmt.Sprintf("已永久清理 %d 个产物，释放 %s", cnt, units.BytesSI(r.purgeRes.Bytes)), cnt > 0, 4000*time.Millisecond)
+
+	case jobAgentsScan:
+		a.agentsScanned = true
+		a.agentItems = r.agentsScan.Items
+		a.issues = r.agentsScan.Issues
+		var total int64
+		for _, it := range a.agentItems {
+			total += it.Bytes
+		}
+		if len(a.agentItems) > 0 {
+			a.showToast(fmt.Sprintf("归类完成 · %d 项（共 %s）", len(a.agentItems), units.BytesSI(total)), true, 3200*time.Millisecond)
+		}
+
+	case jobAgentsRun:
+		a.issues = r.agentsRes.Issues
+		a.agentItems = slices.DeleteFunc(a.agentItems, func(it agents.Item) bool {
+			return r.agentsRes.Removed[it.Path]
+		})
+		cnt := len(r.agentsRes.Removed)
+		a.recordEvent(history.Entry{
+			Module:    "agents",
+			Action:    "清理 AI 助手文件",
+			Count:     cnt,
+			Bytes:     r.agentsRes.Bytes,
+			Issues:    len(a.issues),
+			Canceled:  r.canceled,
+			Permanent: r.agentsPerm,
+		})
+		if cnt > 0 {
+			a.showToast(fmt.Sprintf("已清理 %d 项，释放 %s", cnt, units.BytesSI(r.agentsRes.Bytes)), true, 4000*time.Millisecond)
+		} else if len(a.issues) > 0 {
+			a.showError(a.issues[0], 5*time.Second)
+		}
 
 	case jobInstallerScan:
 		a.instScanned = true

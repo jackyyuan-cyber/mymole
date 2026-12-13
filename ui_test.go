@@ -3,6 +3,7 @@
 package main
 
 import (
+	"clearspace/internal/agents"
 	"clearspace/internal/analyzer"
 	"clearspace/internal/appicon"
 	"clearspace/internal/cleaner"
@@ -501,6 +502,32 @@ func TestRenderAllModuleSnapshots(t *testing.T) {
 
 	a.page = purgePage
 	save("04-purge-light.png")
+
+	a.agentsScanned = true
+	a.agentItems = []agents.Item{
+		{AgentID: "claude-code", Agent: "Claude Code", Kind: agents.Sessions, Label: "ticket-cards-app", Noun: "会话", Units: 66, Held: 246_600_000, Path: filepath.Join(home, ".claude/projects/-Users-me-workspace-ticket-cards-app"), Bytes: 2_686_600_000, Modified: now.Add(-3 * 24 * time.Hour)},
+		{AgentID: "codex", Agent: "Codex", App: "Codex", Kind: agents.Sessions, Label: "2026 年 09 月", Noun: "会话", Units: 404, Path: filepath.Join(home, ".codex/sessions/2026/09"), Bytes: 1_806_300_000, Modified: now.Add(-74 * 24 * time.Hour)},
+		{AgentID: "codex", Agent: "Codex", App: "Codex", Kind: agents.Sessions, Label: "会话历史数据库", ReadOnly: true, Note: "使用中的数据库，仅展示占用", Path: filepath.Join(home, ".codex/thread_history_1.sqlite"), Bytes: 1_795_200_000, Modified: now},
+		{AgentID: "claude-desktop", Agent: "Claude 桌面端", App: "Claude", Running: true, Kind: agents.Caches, Label: "网页缓存", Held: 40_400_000, Path: filepath.Join(home, "Library/Application Support/Claude/Cache"), Bytes: 1_283_500_000, Modified: now.Add(-2 * 24 * time.Hour)},
+		{AgentID: "claude-code", Agent: "Claude Code", Kind: agents.Sessions, Label: "daily-notebook", Noun: "会话", Units: 55, Path: filepath.Join(home, ".claude/projects/-Users-me-workspace-daily-notebook"), Bytes: 887_100_000, Modified: now.Add(-9 * 24 * time.Hour)},
+		{AgentID: "codex", Agent: "Codex", App: "Codex", Kind: agents.Outputs, Label: "生成的图片", Path: filepath.Join(home, ".codex/generated_images"), Bytes: 497_300_000, Modified: now.Add(-12 * 24 * time.Hour)},
+		{AgentID: "codex", Agent: "Codex", App: "Codex", Kind: agents.Caches, Label: "插件目录与工具缓存", Selected: true, Path: filepath.Join(home, ".codex/cache"), Bytes: 103_300_000, Modified: now.Add(-2 * 24 * time.Hour)},
+		{AgentID: "codex", Agent: "Codex", App: "Codex", Kind: agents.Logs, Label: "应用日志", Selected: true, Path: filepath.Join(home, "Library/Logs/com.openai.codex"), Bytes: 42_000_000, Modified: now.Add(-2 * 24 * time.Hour)},
+		{AgentID: "claude-code", Agent: "Claude Code", Kind: agents.Snapshots, Label: "文件编辑检查点", Noun: "会话", Units: 98, Path: filepath.Join(home, ".claude/file-history"), Bytes: 26_300_000, Modified: now.Add(-2 * 24 * time.Hour)},
+	}
+	a.page = agentsPage
+	save("04c-agents-light.png")
+	tt.SetDark(true)
+	save("04d-agents-dark.png")
+	tt.SetDark(false)
+	a.agentKind = int(agents.Sessions)
+	save("04e-agents-sessions-light.png")
+	a.agentKind = -1
+	a.agentItems[0].Selected = true
+	a.openCurrentConfirm()
+	save("04f-agents-confirm-light.png")
+	a.confirmKind = confirmNone
+	a.agentItems[0].Selected = false
 
 	a.page = analyzePage
 	save("05-analyze-light.png")
