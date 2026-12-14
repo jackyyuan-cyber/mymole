@@ -36,6 +36,8 @@ go tool mygo build -platform windows/amd64 -skip-installer
 
 构建产物分别位于 `dist/darwin-universal/` 与 `dist/windows-amd64/`。
 
+应用图标 `resources/icon.png` 由 `go run ./scripts/genicon` 生成，改图标改生成器即可；`-sheet <文件>` 会输出各方案的对比图。
+
 ## 签名发布与自动更新
 
 应用已集成 `mygo/plugins/updater/native`（原生 UI 更新窗口 + Ed25519 签名校验 + 增量更新）。详细发布配置、`CHANGELOG.md` 写法与本地联调步骤见 [发布与软件更新指南](docs/RELEASING.md)。
