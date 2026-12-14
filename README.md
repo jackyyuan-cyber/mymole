@@ -40,7 +40,7 @@ go tool mygo build -platform windows/amd64 -skip-installer
 
 ## 签名发布与自动更新
 
-应用已集成 `mygo/plugins/updater/native`（原生 UI 更新窗口 + Ed25519 签名校验 + 增量更新）。详细发布配置、`CHANGELOG.md` 写法与本地联调步骤见 [发布与软件更新指南](docs/RELEASING.md)。
+应用已集成 `mygo/plugins/updater/native`（原生 UI 更新窗口 + Ed25519 签名校验 + 增量更新）。发布只需一条命令：`./scripts/publish.sh <stable|beta>`。详细发布配置、`CHANGELOG.md` 写法与本地联调步骤见 [发布与软件更新指南](docs/RELEASING.md)。
 
 ## 上游源码
 

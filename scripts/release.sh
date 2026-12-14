@@ -113,6 +113,14 @@ fi
 DEFAULT_KEY_FILE="$HOME/Library/Application Support/mygo/update-keys/mygo-update.key"
 if [[ -z "${MYGO_UPDATER_PRIVATE_KEY:-}" ]]; then
   if [[ -f "$DEFAULT_KEY_FILE" ]]; then
+    # 默认路径是本机所有 mygo 项目共用的：先确认这把私钥属于本应用，免得构建到一半才失败。
+    DEFAULT_PUB_FILE="${DEFAULT_KEY_FILE%.key}.pub"
+    APP_PUBLIC_KEY="$(python3 -c 'import json; print(json.load(open("mygo.json"))["updates"]["publicKey"])')"
+    if [[ -f "$DEFAULT_PUB_FILE" && "$(tr -d '[:space:]' < "$DEFAULT_PUB_FILE")" != "$APP_PUBLIC_KEY" ]]; then
+      echo "错误: $DEFAULT_KEY_FILE 不是本应用的签名私钥（其公钥与 mygo.json 的 updates.publicKey 不一致）。" >&2
+      echo "      请通过 MYGO_UPDATER_PRIVATE_KEY 传入发布上一版时用的私钥，或运行 ./scripts/publish.sh setup 存入钥匙串。" >&2
+      exit 1
+    fi
     export MYGO_UPDATER_PRIVATE_KEY="$(cat "$DEFAULT_KEY_FILE")"
   else
     echo "错误: 未设置 MYGO_UPDATER_PRIVATE_KEY，且默认路径不存在: $DEFAULT_KEY_FILE" >&2

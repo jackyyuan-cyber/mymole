@@ -43,7 +43,8 @@
 
 ### 3. 签名私钥说明
 
-- 私钥位于本机：`~/Library/Application Support/mygo/update-keys/mygo-update.key`
+- `mygo keygen` 默认把私钥写到 `~/Library/Application Support/mygo/update-keys/mygo-update.key`。**这个路径是本机所有 mygo 项目共用的**，后生成的会覆盖先生成的，所以那里的私钥不一定属于余白。发布脚本会先核对它与 `mygo.json` 的 `updates.publicKey` 是不是一对，不是就在构建前中止。
+- 推荐把余白的私钥存进钥匙串（`./scripts/publish.sh setup`），不依赖这个共用路径。
 - **切勿将私钥或 COS `SecretId` / `SecretKey` 提交到代码仓库**，请通过环境变量注入或存入密码管理器 / CI Secret。
 - 已安装客户端强制校验 `updates.publicKey` 对应的 Ed25519 签名，私钥丢失后旧版用户将无法自动更新。
 
@@ -82,7 +83,53 @@
 
 ---
 
-## 三、标准发版流程（推荐使用脚本）
+## 三、一键发布（推荐）
+
+[scripts/publish.sh](../scripts/publish.sh) 把一次发布串成一条命令：取密钥 → 发布前检查 → 测试 → 签名构建 → 上传 COS → 回读校验。任何一项检查不过，都在构建和上传之前中止。
+
+### 1. 存入密钥（每台机器只需一次）
+
+```sh
+./scripts/publish.sh setup
+```
+
+按提示依次粘贴 `clearspace-sync` 的 SecretId、SecretKey 和余白的更新签名私钥，它们会存进 macOS 登录钥匙串（服务名 `clearspace-release`）。输入不回显，不写入仓库或 shell 历史；私钥若与 `updates.publicKey` 不是一对会被拒绝保存。也可以不用钥匙串，改为导出同名环境变量（CI 里用 Secret 注入），环境变量优先。
+
+### 2. 发布
+
+先按下文改好 `mygo.json` 的 `version` 和 `CHANGELOG.md`，提交并推送，然后：
+
+```sh
+# 只检查，不构建、不上传
+./scripts/publish.sh doctor
+
+# 发布测试版 / 正式版（默认 darwin/universal）
+./scripts/publish.sh beta
+./scripts/publish.sh stable
+
+# 同时发布 macOS 与 Windows，并在成功后打 v<version> 标签
+./scripts/publish.sh stable --all --tag
+
+# 完整演练一遍但不上传（不需要 COS 密钥）
+./scripts/publish.sh beta --dry-run
+```
+
+发布前检查包括：
+
+| 检查 | 不通过时 |
+| --- | --- |
+| 版本号与通道匹配，`CHANGELOG.md` 有对应章节 | 中止 |
+| 工作区干净，且 HEAD 已推送到上游分支 | 中止（`--allow-dirty` 放行） |
+| 通道上现有版本低于本次版本 | 同版本或更高版本时中止（`--force` 放行） |
+| 三项密钥齐全，签名私钥与 `updates.publicKey` 是一对 | 中止 |
+
+上传完成后脚本会回读线上的 `update-<platform>.json`，确认版本号正确、清单指向的更新归档下载得到。
+
+---
+
+## 四、分步发版流程（release.sh）
+
+`publish.sh` 内部调用的就是下面的 `release.sh`；只想本地构建、或需要手动控制每一步时直接用它。
 
 项目提供 [scripts/release.sh](../scripts/release.sh)，会自动校验版本号与通道是否匹配、校验 `CHANGELOG.md`、运行测试、按通道配置 COS 前缀并在构建结束后自动恢复 `mygo.json`。
 
@@ -144,7 +191,7 @@ export AWS_SECRET_ACCESS_KEY="<clearspace-sync 的 SecretKey>"
 
 ---
 
-## 四、发版前本地验证自更新
+## 五、发版前本地验证自更新
 
 1. 将当前 `0.1.0` 的 `dist/darwin-universal/余白.app` 复制到 `/Applications/余白.app`（必须位于可写路径，不能在 `go run` 下）。
 2. 将 `mygo.json` 的 `version` 临时改为 `0.2.0-beta.1`，在 `CHANGELOG.md` 顶部补充 `## 0.2.0-beta.1`，执行 `./scripts/release.sh beta`。
